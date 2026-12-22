@@ -1,7 +1,8 @@
-import { parseFrontMatter, serializeFrontMatter, copyText, downloadFile, toast, debounce } from '../../shared/utils.js';
+import {
+  parseFrontMatter, serializeFrontMatter, isRawYaml, copyText, downloadFile, toast, debounce, escapeHtml,
+} from '../../shared/utils.js';
 import { store } from '../../shared/store.js';
-import { load } from '../../shared/deps.js';
-import { printHtml } from '../../shared/print.js';
+import { printMarkdown } from '../../shared/print.js';
 
 let ctrl = null;
 
@@ -31,6 +32,7 @@ export default {
     }
 
     function inferType(value) {
+      if (isRawYaml(value)) return 'raw';
       if (Array.isArray(value)) return 'array';
       if (typeof value === 'boolean') return 'boolean';
       if (typeof value === 'number') return 'number';
@@ -50,6 +52,7 @@ export default {
             <option value="number"${f.type==='number'?' selected':''}>number</option>
             <option value="boolean"${f.type==='boolean'?' selected':''}>bool</option>
             <option value="array"${f.type==='array'?' selected':''}>array</option>
+            ${f.type==='raw' ? '<option value="raw" selected>YAML</option>' : ''}
           </select>
           ${renderValueInput(f, i)}
           <button class="btn btn-ghost btn-sm fm-del" aria-label="Delete field ${i+1}" title="Delete">
@@ -79,6 +82,17 @@ export default {
     }
 
     function renderValueInput(f, i) {
+      if (f.type === 'raw') {
+        // A nested structure this editor has no fields for: kept exactly as written.
+        const text = f.value.__yaml;
+        return `<textarea class="fm-val-raw textarea" style="flex:1" rows="${Math.min(8, text.split('\n').length)}" spellcheck="false" aria-label="YAML for field ${i+1}">${esc(text)}</textarea>`;
+      }
+      if (f.type === 'string' && String(f.value ?? '').includes('\n')) {
+        return `<textarea class="fm-val-inp textarea" style="flex:1" rows="${Math.min(8, String(f.value).split('\n').length)}" aria-label="Field value ${i+1}">${esc(String(f.value))}</textarea>`;
+      }
+      if (f.type === 'number') {
+        return `<input class="fm-val-inp input" type="number" step="any" style="flex:1" value="${esc(String(f.value ?? 0))}" aria-label="Field value ${i+1}">`;
+      }
       if (f.type === 'boolean') {
         return `<label class="checkbox-wrap fm-val" style="flex:1"><input type="checkbox" class="fm-val-bool"${f.value?' checked':''}> ${f.value ? 'true' : 'false'}</label>`;
       }
@@ -124,10 +138,17 @@ export default {
           renderFields();
           renderOutput();
         }, { signal });
+      } else if (f.type === 'raw') {
+        const ta = row.querySelector('.fm-val-raw');
+        ta?.addEventListener('input', () => {
+          fields[i].value = { __yaml: ta.value };
+          schedRender();
+        }, { signal });
       } else {
         const inp = row.querySelector('.fm-val-inp');
         inp?.addEventListener('input', () => {
-          fields[i].value = f.type === 'number' ? +inp.value : inp.value;
+          const n = Number(inp.value);
+          fields[i].value = f.type === 'number' ? (Number.isFinite(n) ? n : 0) : inp.value;
           schedRender();
         }, { signal });
       }
@@ -176,20 +197,18 @@ export default {
     el('#btn-fm-parse').addEventListener('click', parse, { signal });
 
     el('#btn-fm-copy').addEventListener('click', async () => {
-      await copyText(el('#fm-output').value || '');
-      toast('Copied!');
+      toast((await copyText(el('#fm-output').value || '')) ? 'Copied!' : 'Copying was blocked by the browser');
     }, { signal });
 
     el('#btn-fm-download').addEventListener('click', () => {
       downloadFile('document.md', el('#fm-output').value || '');
     }, { signal });
 
-    el('#btn-fm-print').addEventListener('click', async () => {
+    el('#btn-fm-print').addEventListener('click', () => {
       const body = el('#fm-content').value || '';
-      const title = (fields.find(f => f.key.trim() === 'title')?.value) || '';
+      const title = fields.find(f => f.key.trim() === 'title' && f.type === 'string')?.value || '';
       if (!body && !title) return;
-      await load('marked', 'dompurify');
-      printHtml(window.DOMPurify.sanitize(window.marked.parse(body)), { title: String(title) });
+      printMarkdown(body, { title: String(title) }).catch(() => toast('Could not prepare the print view', 'error'));
     }, { signal });
 
     el('#btn-fm-clear').addEventListener('click', () => {
@@ -204,9 +223,7 @@ export default {
   unmount() { ctrl?.abort(); ctrl = null; },
 };
 
-function esc(s = '') {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
+const esc = escapeHtml;
 
 function TEMPLATE() { return `
 <div class="tool-shell">

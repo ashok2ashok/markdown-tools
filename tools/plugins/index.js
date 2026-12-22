@@ -146,7 +146,7 @@ function TEMPLATE() {
       </div>
 
       <p style="font-size:var(--text-xs);color:var(--text-muted);border-top:1px solid var(--border);padding-top:var(--sp-4)">
-        Source: <code>extensions/</code> in this repo. Shares conversion engine with web app - no duplicate logic. Requires Node.js 18+.
+        Source: <code>extensions/</code> in this repo. Shares conversion engine with web app - no duplicate logic. Requires Node.js 22+.
       </p>
 
     </div>

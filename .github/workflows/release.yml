@@ -4,9 +4,6 @@ on:
   push:
     branches: [master]
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-
 # Prevent concurrent deploys; queue instead of cancel so no push is skipped
 concurrency:
   group: release-deploy
@@ -27,10 +24,26 @@ jobs:
     steps:
       # ── 1. Checkout full history so tags are available ─────────────────
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      # ── 1b. Never release or deploy a build whose tests fail ───────────
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            extensions/package-lock.json
+
+      - name: Test
+        run: |
+          npm ci --ignore-scripts
+          npm test
+          npm run vendor:check
 
       # ── 2. Bump patch version from latest git tag (not package.json) ──────
       #    Deriving from the tag means force-pushes / out-of-sync package.json
@@ -53,11 +66,18 @@ jobs:
             new_tag="v$new_version"
           done
 
-          node -e "
+          NEW_VERSION="$new_version" node -e "
             const fs = require('fs');
+            const version = process.env.NEW_VERSION;
+            const write = (file, data) => fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n');
             const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-            pkg.version = '$new_version';
-            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+            pkg.version = version;
+            write('package.json', pkg);
+            // Keep the lockfile's copy of the version in step.
+            const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+            lock.version = version;
+            if (lock.packages && lock.packages['']) lock.packages[''].version = version;
+            write('package-lock.json', lock);
           "
           echo "version=$new_version" >> "$GITHUB_OUTPUT"
           echo "tag=$new_tag"         >> "$GITHUB_OUTPUT"
@@ -67,23 +87,16 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json
+          git add package.json package-lock.json
           git commit -m "chore: release ${{ steps.ver.outputs.tag }} [skip ci]"
           git tag "${{ steps.ver.outputs.tag }}"
           git push origin master --follow-tags
 
       # ── 4. Build browser extension and package as zip ──────────────────
-      - name: Set up Node.js for extension build
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: extensions/package-lock.json
-
       - name: Build browser extension
         run: |
           cd extensions
-          npm ci
+          npm ci --ignore-scripts
           node build.js
 
       - name: Package extension zip
@@ -100,7 +113,7 @@ jobs:
 
       # ── 5. GitHub release with auto-generated notes + extension asset ──
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name:               ${{ steps.ver.outputs.tag }}
           name:                   ${{ steps.ver.outputs.tag }}
@@ -118,11 +131,11 @@ jobs:
 
       # ── 7. Upload Pages artifact ───────────────────────────────────────
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
 
       # ── 8. Deploy to GitHub Pages ──────────────────────────────────────
       - name: Deploy to GitHub Pages
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

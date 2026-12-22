@@ -32,7 +32,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   };
   const action = actionMap[info.menuItemId];
   if (action && tab?.id) {
-    chrome.tabs.sendMessage(tab.id, { action });
+    // Rejects on pages where content scripts cannot run (browser pages, the
+    // extension store): there is nothing to copy from, so ignore it.
+    chrome.tabs.sendMessage(tab.id, { action }, { frameId: info.frameId ?? 0 }).catch(() => {});
   }
 });
 

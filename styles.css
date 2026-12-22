@@ -267,8 +267,7 @@ body{
 .header-spacer{flex:1}
 .tool-actions{display:flex;align-items:center;gap:var(--sp-2);flex-shrink:0}
 .tool-body{flex:1;display:flex;overflow:hidden;min-height:0;position:relative}
-/* app-body: paste tool flex wrapper - must live in CSS, not inline, because CSP
-   (style-src without 'unsafe-inline') blocks style= attributes */
+/* app-body: paste tool flex wrapper */
 #app-body{flex:1;display:flex;flex-direction:column;overflow:hidden;min-height:0}
 
 /* ── Buttons ── */
@@ -279,9 +278,14 @@ body{
   border:1px solid transparent;
   transition:background var(--dur-fast),color var(--dur-fast),border-color var(--dur-fast),box-shadow var(--dur-fast);
   white-space:nowrap;user-select:none;text-decoration:none;
-  font-family:inherit;
+  font-family:inherit;line-height:1.5;text-align:center;vertical-align:middle;
+  background:transparent;color:var(--text);
 }
 .btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,.seg-btn:focus-visible,.btn-icon:focus-visible,.menu-btn:focus-visible,.icon-btn:focus-visible,
+.nav-item:focus-visible,.sidebar-toggle:focus-visible,.history-item:focus-visible,.toast-action:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px;
+}
 .btn .icon{width:14px;height:14px}
 .btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 .btn-primary:hover:not(:disabled){background:var(--accent-hover);border-color:var(--accent-hover)}
@@ -344,7 +348,10 @@ body{
 .split-left .panel-preview,.split-right .panel-editor{display:none}
 
 /* Draggable split handles */
-.split-handle{background:var(--border);flex-shrink:0;transition:background 100ms;position:relative;z-index:2}
+.split-handle{background:var(--border);flex-shrink:0;transition:background 100ms;position:relative;z-index:2;touch-action:none}
+/* A single-panel view has nothing to resize: the visible panel takes all the room, whatever size was dragged. */
+.split-left > .split-handle,.split-right > .split-handle{display:none}
+.split-left > .panel,.split-right > .panel{flex:1 1 0!important}
 .split-handle:hover,.split-handle.dragging{background:var(--accent)}
 .split-handle[data-dir=h]{width:4px;cursor:col-resize;min-width:4px}
 .split-handle[data-dir=v]{height:4px;cursor:row-resize;min-height:4px;align-self:stretch}
@@ -360,9 +367,10 @@ body{
 .badge{
   display:inline-flex;align-items:center;
   padding:2px var(--sp-2);border-radius:var(--r-full);
-  font-size:var(--text-xs);font-weight:500;
+  font-size:var(--text-xs);font-weight:500;line-height:1;white-space:nowrap;
   background:var(--surface-2);color:var(--text-muted);
 }
+.badge:empty{display:none}
 .badge-accent{background:var(--accent-subtle);color:var(--accent)}
 .badge-success{background:rgba(34,197,94,.12);color:var(--success)}
 .badge-warning{background:rgba(245,158,11,.14);color:var(--warning)}
@@ -374,8 +382,14 @@ body{
   display:flex;align-items:center;gap:var(--sp-3);
   padding:var(--sp-3) var(--sp-4);background:var(--gray-800);color:#fff;
   border-radius:var(--r-md);font-size:var(--text-sm);box-shadow:var(--shadow-lg);
-  animation:toast-in var(--dur-base) var(--ease-out) both;pointer-events:auto;max-width:320px;
+  animation:toast-in var(--dur-base) var(--ease-out) both;pointer-events:auto;max-width:360px;
+  border-left:3px solid var(--toast-accent,transparent);
 }
+.toast-action{
+  flex-shrink:0;background:none;border:1px solid rgba(255,255,255,.35);border-radius:var(--r-sm);
+  color:#fff;font:inherit;font-weight:600;padding:2px var(--sp-2);cursor:pointer;
+}
+.toast-action:hover{background:rgba(255,255,255,.14)}
 [data-theme=dark] .toast{background:var(--gray-700)}
 @keyframes toast-in{from{opacity:0;transform:translateY(8px) scale(.96)}}
 @keyframes toast-out{to{opacity:0;transform:translateY(8px) scale(.96)}}
@@ -391,7 +405,13 @@ body{
 .history-panel.open{transform:translateX(0)}
 .history-header{display:flex;align-items:center;justify-content:space-between;padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--border);font-size:var(--text-sm);font-weight:600}
 .history-list{flex:1;overflow-y:auto}
-.history-item{padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--border);cursor:pointer;transition:background var(--dur-fast)}
+.history-item{
+  display:block;width:100%;text-align:left;font:inherit;color:inherit;background:none;border:none;
+  padding:var(--sp-3) var(--sp-4);border-bottom:1px solid var(--border);cursor:pointer;transition:background var(--dur-fast);
+}
+.history-item-title,.history-item-meta{display:block}
+.history-actions{display:flex;align-items:center;gap:var(--sp-2)}
+.history-footer{padding:var(--sp-2) var(--sp-4);border-top:1px solid var(--border);flex-shrink:0}
 .history-item:hover{background:var(--surface-2)}
 .history-item-title{font-size:var(--text-sm);font-weight:500;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .history-item-meta{font-size:var(--text-xs);color:var(--text-subtle);margin-top:2px}
@@ -529,17 +549,34 @@ body{
 
 /* Responsive */
 @media(max-width:768px){
-  .app-layout{grid-template-columns:0 1fr!important;position:relative}
+  /* One column: the sidebar is fixed (off-canvas), so it takes no grid track.
+     With a 0-width first track the tool itself landed in it and vanished. */
+  .app-layout{grid-template-columns:minmax(0,1fr)!important;position:relative}
   .sidebar{position:fixed;left:0;top:0;bottom:0;width:var(--sb-w)!important;transform:translateX(-100%);transition:transform var(--sb-dur);z-index:100}
   .app-layout.sidebar-open .sidebar{transform:translateX(0)}
-  .app-layout.sidebar-open .sidebar-overlay{display:block;opacity:1}
-  .sidebar-overlay{display:block}
+  /* Present (so it can fade) but click-through until the sidebar is open:
+     otherwise this full-screen layer swallows every tap on a phone. */
+  .sidebar-overlay{display:block;pointer-events:none}
+  .app-layout.sidebar-open .sidebar-overlay{opacity:1;pointer-events:auto}
   .sidebar-toggle{display:none}
   .menu-btn{display:flex}
   .preview-pane{padding:var(--sp-4)}
-  .split-2{grid-template-columns:1fr}
-  .split-2 .panel-preview{display:none}
+  .split-2 > .panel-preview,.split-2 > .split-handle[data-dir=h]{display:none}
+  .split-2 > .panel{flex:1 1 0!important}
+  .seg-wide-only{display:none}
   .tool-desc{display:none}
+  /* The actions are many: let them scroll sideways rather than fall off the screen. */
+  .tool-header{padding:0 var(--sp-2);gap:var(--sp-2)}
+  .tool-actions{flex-shrink:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:var(--sp-1) 0}
+  .tool-actions::-webkit-scrollbar{display:none}
+  .tool-actions > *{flex-shrink:0}
+  .tool-title{min-width:0;overflow:hidden;text-overflow:ellipsis;flex-shrink:2}
+  .tool-home{display:none}
+  /* Copy is what a visit is for: keep it on screen, ahead of the rest. */
+  .tool-actions #btn-copy{order:-2}
+  .tool-actions .seg-ctrl{order:-1}
+  .toast-container{left:var(--sp-3);right:var(--sp-3);bottom:var(--sp-3);align-items:center}
+  .history-panel{width:min(280px,100%)}
 }
 
 /* Utils */
@@ -553,10 +590,66 @@ body{
 .items-center{align-items:center}.justify-between{justify-content:space-between}
 .gap-2{gap:var(--sp-2)}.gap-3{gap:var(--sp-3)}.gap-4{gap:var(--sp-4)}
 .flex-1{flex:1;min-width:0}.w-full{width:100%}.h-full{height:100%}
-.overflow-auto{overflow:auto;overscroll-behavior:contain}.text-muted{color:var(--text-muted)}.text-xs{font-size:var(--text-xs)}
+.overflow-auto{overflow:auto;overscroll-behavior:contain}.text-muted{color:var(--text-muted)}.text-xs{font-size:var(--text-xs)}.text-sm{font-size:var(--text-sm)}
 .font-mono{font-family:var(--font-mono)}.font-semibold{font-weight:600}
 .p-4{padding:var(--sp-4)}.mt-2{margin-top:var(--sp-2)}.mt-4{margin-top:var(--sp-4)}
 .text-center{text-align:center}
 .divider{height:1px;background:var(--border);margin:var(--sp-2) 0}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* ── Card (was Bootstrap's) ── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md)}
+
+/* ── Paste to Markdown ── */
+.tool-home{font-weight:600;padding:0 var(--sp-2);font-size:var(--text-base);color:var(--text)}
+.select-sm{width:auto;padding:2px var(--sp-2);font-size:var(--text-xs)}
+.panel-header .checkbox-wrap{white-space:nowrap;margin:0}
+.landing{overflow-y:auto}
+.landing-msg{min-height:1.2em;font-size:var(--text-sm);color:var(--text-muted);margin:0}
+.landing-divider{width:80%;max-width:320px;margin:var(--sp-3) auto}
+.paste-warning{
+  padding:var(--sp-2) var(--sp-4);background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);
+  border-radius:var(--r-md);color:var(--text);font-size:var(--text-sm);max-width:420px;
+}
+.empty-kbd kbd{font-family:var(--font-mono)}
+/* Touch devices get a place to long-press; keyboards get the shortcut. */
+.for-touch{display:none}
+.paste-area{
+  width:min(100%,360px);min-height:72px;padding:var(--sp-4);align-items:center;justify-content:center;
+  border:2px dashed var(--border-strong);border-radius:var(--r-lg);background:var(--surface);
+  color:transparent;caret-color:transparent;outline:none;overflow:hidden;
+  -webkit-user-select:text;user-select:text;
+}
+.paste-area:focus{border-color:var(--accent);background:var(--accent-subtle)}
+.paste-area::before{content:"Tap and hold here, then choose Paste";color:var(--text-muted);font-size:var(--text-sm)}
+@media (hover:none) and (pointer:coarse){
+  .for-touch{display:flex}
+  .for-keyboard{display:none}
+  /* iOS zooms the whole page when a focused field's text is under 16px. */
+  .code-editor,.input,.textarea,.select,.cell-input,.editor-host > textarea.editor-textarea{font-size:16px}
+}
+.zoom-ctrl{display:flex;align-items:center;gap:var(--sp-1);margin-left:auto}
+.zoom-label{font-size:var(--text-xs);color:var(--text-muted);min-width:34px;text-align:center}
+.zoom-btn{font-size:11px;font-weight:600;width:24px;height:24px}
+.panel-header{min-height:40px}
+.zoom-btn-lg{font-size:13px}
+.preview-note{color:var(--text-muted);font-style:italic}
+/* A remote image is never fetched: its alt text stands in for it. */
+.img-placeholder{
+  display:inline-block;padding:2px var(--sp-2);border:1px dashed var(--border-strong);border-radius:var(--r-sm);
+  color:var(--text-muted);font-size:.85em;background:var(--surface-2);max-width:100%;overflow-wrap:anywhere;
+}
+.img-placeholder::before{content:"\1F5BC\FE0E\00A0"}
+.markdown-body input[type=checkbox]{margin:0 .35em 0 0;vertical-align:middle}
+/* Bootstrap's reboot paints <code> pink; GitHub does not. */
+.markdown-body code{color:inherit}
+
+/* ── No JavaScript ── */
+.noscript{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:var(--sp-3);padding:var(--sp-8);text-align:center;background:var(--bg);color:var(--text)}
+.noscript p{max-width:480px}
+
+/* ── TOC preview ── */
+.toc-row{font-size:var(--text-sm);padding-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-muted)}
+.toc-row-top{color:var(--text)}

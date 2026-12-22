@@ -1,24 +1,17 @@
 // Toast UI Editor adapter - true MD/WYSIWYG split with toggle.
-// JS loaded via esm.sh (resolves ProseMirror deps); CSS via jsdelivr.
+// The editor is bundled into vendor/toastui-editor.js by `npm run vendor`
+// (it has no single-file browser build), so nothing is fetched from a CDN.
 import { load } from '../../../shared/deps.js';
-
-const ESM_URL = 'https://esm.sh/@toast-ui/editor@3.2.2';
-
-let _EditorCtor = null;
 
 export default {
   id: 'toastui',
   label: 'Toast UI (WYSIWYG)',
-  size: '~1 MB',
+  size: '~570 KB',
 
   async load() {
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    await load('toastuiCss', ...(isDark ? ['toastuiCssDark'] : []));
-    if (!_EditorCtor) {
-      const mod = await import(/* @vite-ignore */ ESM_URL);
-      _EditorCtor = mod.default || mod.Editor;
-      if (!_EditorCtor) throw new Error('Toast UI Editor ESM export missing');
-    }
+    // The dark sheet is scoped to .toastui-editor-dark, so loading it is harmless in light mode.
+    const [, , bundle] = await load('toastuiCss', 'toastuiCssDark', 'toastui');
+    if (!bundle?.Editor) throw new Error('Toast UI Editor bundle is missing its Editor export');
   },
 
   async mount(container, initialMd, onChange) {
@@ -28,13 +21,13 @@ export default {
     container.appendChild(host);
 
     const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const editor = new _EditorCtor({
+    const editor = new window.toastui.Editor({
       el: host,
       initialEditType: 'wysiwyg',
       previewStyle: 'tab',
       height: '100%',
       initialValue: initialMd || '',
-      usageStatistics: false,
+      usageStatistics: false, // no analytics ping
       hideModeSwitch: false,
       theme: isDark ? 'dark' : 'light',
     });

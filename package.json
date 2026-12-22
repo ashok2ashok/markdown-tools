@@ -3,7 +3,10 @@
   "version": "1.0.20",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/**/*.test.mjs"
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "vendor": "node scripts/vendor.mjs",
+    "vendor:check": "node scripts/vendor.mjs --check",
+    "serve": "python3 -m http.server 8080"
   },
   "description": "Browser-based Markdown suite: convert, edit, diff, lint, paste-to-markdown, table editor, TOC generator, link auditor, front matter editor. Multiple WYSIWYG/MD editors swappable. 100% client-side.",
   "keywords": [
@@ -44,5 +47,26 @@
     "tools",
     "vendor"
   ],
-  "main": "app.js"
+  "main": "app.js",
+  "devDependencies": {
+    "@toast-ui/editor": "3.2.3",
+    "bootstrap": "5.3.9",
+    "dompurify": "3.5.2",
+    "easymde": "2.21.0",
+    "esbuild": "0.28.2",
+    "font-awesome": "4.7.0",
+    "github-markdown-css": "5.9.0",
+    "jsdom": "31.3.0",
+    "marked": "18.4.4",
+    "turndown": "7.2.5"
+  },
+  "private": true,
+  "overrides": {
+    "@toast-ui/editor": {
+      "dompurify": "$dompurify"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  }
 }

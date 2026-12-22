@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Markdown Tools",
   "short_name": "MDTools",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Copy any web content as Markdown. Right-click selections, tables, or full pages. Click the icon for a full editor.",
   "action": {
     "default_title": "Open Markdown Tools editor",
@@ -22,16 +22,19 @@
   "permissions": [
     "contextMenus",
     "clipboardWrite",
-    "activeTab",
-    "scripting"
+    "activeTab"
   ],
   "background": {
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ]

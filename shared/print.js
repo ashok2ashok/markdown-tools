@@ -1,25 +1,30 @@
-// Client-side print-to-PDF via native print dialog.
-// Caller passes already-sanitized HTML (e.g. DOMPurify.sanitize(marked.parse(md))).
+// Client-side print-to-PDF via the native print dialog.
+
+import { loadPreviewDeps } from './deps.js';
+import { renderMarkdown } from './markdown.js';
 
 const CLASS_TARGET = 'print-target';
 const CLASS_PRINTING = 'is-printing';
 
 let activeNode = null;
+let restore = null;
 
 function cleanup() {
-  if (activeNode) {
-    activeNode.remove();
-    activeNode = null;
-  }
+  activeNode?.remove();
+  activeNode = null;
+  restore?.();
+  restore = null;
   document.documentElement.classList.remove(CLASS_PRINTING);
 }
 
-export function printHtml(sanitizedHtml, { title } = {}) {
-  cleanup(); // safety: clear any leftover from prior aborted print
+/** Prints Markdown, rendered and sanitized like every preview in the app. */
+export async function printMarkdown(md, { title } = {}) {
+  await loadPreviewDeps();
+  cleanup(); // clear anything left over from an aborted print
 
   const wrap = document.createElement('article');
   wrap.className = `markdown-body ${CLASS_TARGET}`;
-  wrap.innerHTML = sanitizedHtml;
+  wrap.append(renderMarkdown(md));
   if (title) {
     const h = document.createElement('h1');
     h.textContent = title;
@@ -28,21 +33,21 @@ export function printHtml(sanitizedHtml, { title } = {}) {
   }
   document.body.appendChild(wrap);
   activeNode = wrap;
-  document.documentElement.classList.add(CLASS_PRINTING);
 
-  // Restore original document title after print (browser uses it as default filename)
+  // The browser offers the document title as the PDF's file name.
   const originalTitle = document.title;
   if (title) document.title = title;
+  restore = () => { document.title = originalTitle; };
+  document.documentElement.classList.add(CLASS_PRINTING);
 
   const finish = () => {
-    document.title = originalTitle;
-    cleanup();
     window.removeEventListener('afterprint', finish);
+    cleanup();
   };
   window.addEventListener('afterprint', finish);
-  // Fallback cleanup if afterprint never fires (some mobile browsers)
-  setTimeout(() => { if (activeNode) finish(); }, 60_000);
+  // Fallback if afterprint never fires (some mobile browsers)
+  setTimeout(() => { if (activeNode === wrap) finish(); }, 60_000);
 
-  // Defer to let layout settle before invoking print
+  // Let layout settle before the dialog opens.
   requestAnimationFrame(() => window.print());
 }

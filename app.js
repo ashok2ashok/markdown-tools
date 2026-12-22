@@ -1,5 +1,16 @@
 import { store } from './shared/store.js';
 
+// A page that shows what you paste must not run inside someone else's frame
+// (clickjacking). GitHub Pages cannot send frame-ancestors, so check here.
+if (window.top !== window.self) {
+  let sameOrigin = false;
+  try { sameOrigin = window.top.location.origin === window.location.origin; } catch { sameOrigin = false; }
+  if (!sameOrigin) {
+    document.documentElement.replaceChildren();
+    throw new Error('Markdown Tools does not run inside a frame on another site.');
+  }
+}
+
 // Tool registry - lazy loaded
 const TOOLS = new Map([
   ['paste',       () => import('./tools/paste/index.js')],
@@ -25,42 +36,48 @@ const themeIcon    = document.getElementById('themeIcon');
 
 let currentTool = null;
 let currentId   = null;
+let navigation  = 0; // bumped by every navigate(); a slower, older one must not mount
 
 // ── Router ──
 async function navigate(id, { force = false } = {}) {
   if (!TOOLS.has(id)) id = 'paste';
   if (id === currentId && !force) return;
+  const mine = ++navigation;
 
   // Unmount current
-  if (currentTool?.unmount) currentTool.unmount();
+  try { currentTool?.unmount?.(); } catch (err) { console.error('[mdtools] unmount failed:', err); }
   currentTool = null;
   currentId = id;
 
   // Update nav active state
   document.querySelectorAll('.nav-item').forEach(el => {
-    el.classList.toggle('active', el.dataset.tool === id);
-    el.setAttribute('aria-current', el.dataset.tool === id ? 'page' : 'false');
+    const active = el.dataset.tool === id;
+    el.classList.toggle('active', active);
+    if (active) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
   });
 
   // Show loading
-  toolRoot.innerHTML = '';
-  toolRoot.appendChild(toolLoading);
+  toolRoot.replaceChildren(toolLoading);
   toolLoading.style.display = 'flex';
 
   try {
     const mod = await TOOLS.get(id)();
+    if (mine !== navigation) return; // the user has moved on to another tool
     const tool = mod.default;
 
     // Hide loading, mount tool
     toolLoading.style.display = 'none';
     currentTool = tool;
-    tool.mount(toolRoot);
+    await tool.mount(toolRoot);
+    if (mine !== navigation) return;
     applySavedSplits();
     enrichHandles();
 
     store.set('lastTool', id);
     document.title = (tool.title || 'Markdown Tools') + ' - Markdown Tools';
   } catch (err) {
+    if (mine !== navigation) return;
     console.error('[mdtools] Tool load failed:', err);
     toolLoading.style.display = 'none';
     toolRoot.innerHTML = `
@@ -81,7 +98,10 @@ function getRouteId() {
   return hash || store.get('lastTool', 'paste');
 }
 
-window.addEventListener('hashchange', () => navigate(getRouteId()));
+window.addEventListener('hashchange', () => {
+  // A share link opened while the Paste tool is already showing must load too.
+  navigate(getRouteId(), { force: location.hash.startsWith('#share/') });
+});
 
 // Brand link: if already on paste, show landing without re-navigating
 document.querySelector('.brand-link')?.addEventListener('click', e => {
@@ -152,7 +172,8 @@ function applySavedSplits() {
     const handles = toolRoot.querySelectorAll('.split-handle');
     const handle = handles[+idx];
     const prev = handle?.previousElementSibling;
-    if (prev) prev.style.flex = `0 0 ${pct}%`;
+    const size = Number(pct);
+    if (prev && Number.isFinite(size)) prev.style.flex = `0 0 ${Math.max(10, Math.min(90, size))}%`;
   }
 }
 
@@ -161,9 +182,10 @@ function handleKey(handle) {
   return `${currentId}:${handles.indexOf(handle)}`;
 }
 
-toolRoot.addEventListener('mousedown', e => {
+// Pointer events: mouse, touch and pen alike.
+toolRoot.addEventListener('pointerdown', e => {
   const handle = e.target.closest('.split-handle');
-  if (!handle) return;
+  if (!handle || (e.pointerType === 'mouse' && e.button !== 0)) return;
   e.preventDefault();
 
   const parent = handle.parentElement;
@@ -174,6 +196,7 @@ toolRoot.addEventListener('mousedown', e => {
 
   const parentRect = parent.getBoundingClientRect();
   handle.classList.add('dragging');
+  handle.setPointerCapture?.(e.pointerId);
   document.body.style.cursor = isRow ? 'col-resize' : 'row-resize';
   document.body.style.userSelect = 'none';
 
@@ -181,6 +204,7 @@ toolRoot.addEventListener('mousedown', e => {
 
   const onMove = mv => {
     const size = isRow ? parentRect.width : parentRect.height;
+    if (!size) return;
     const pos  = isRow ? mv.clientX - parentRect.left : mv.clientY - parentRect.top;
     const pct  = Math.max(10, Math.min(90, (pos / size) * 100));
     lastPct = pct;
@@ -191,8 +215,9 @@ toolRoot.addEventListener('mousedown', e => {
   };
 
   const onUp = () => {
-    document.removeEventListener('mousemove', onMove);
-    document.removeEventListener('mouseup', onUp);
+    handle.removeEventListener('pointermove', onMove);
+    handle.removeEventListener('pointerup', onUp);
+    handle.removeEventListener('pointercancel', onUp);
     handle.classList.remove('dragging');
     document.body.style.cursor = '';
     document.body.style.userSelect = '';
@@ -203,8 +228,9 @@ toolRoot.addEventListener('mousedown', e => {
     }
   };
 
-  document.addEventListener('mousemove', onMove);
-  document.addEventListener('mouseup', onUp);
+  handle.addEventListener('pointermove', onMove);
+  handle.addEventListener('pointerup', onUp);
+  handle.addEventListener('pointercancel', onUp);
 });
 
 // Keyboard support for split handles: focus + arrow keys adjust by 5%
@@ -249,6 +275,7 @@ const enrichHandles = () => {
       const isRow = h.dataset.dir === 'h';
       h.setAttribute('aria-orientation', isRow ? 'vertical' : 'horizontal');
       h.setAttribute('aria-label', 'Resize panes - use arrow keys');
+      h.title = 'Drag to resize';
     }
   });
 };

@@ -1,10 +1,11 @@
-import { load, getConverter } from '../../shared/deps.js';
+import { loadConverter, loadPreviewDeps } from '../../shared/deps.js';
+import { FLAVORS } from '../../shared/html-to-md.js';
+import { markdownToHtml, renderPreview, handlePreviewClick } from '../../shared/markdown.js';
 import { store } from '../../shared/store.js';
-import { prettifyMarkdown, tableToMarkdown, copyText, downloadFile, toast, debounce, wordCount } from '../../shared/utils.js';
-import { printHtml } from '../../shared/print.js';
+import { copyText, downloadFile, toast, debounce, wordCount } from '../../shared/utils.js';
+import { printMarkdown } from '../../shared/print.js';
 
 let ctrl = null;
-const parser = new DOMParser();
 
 export default {
   id: 'convert',
@@ -14,8 +15,9 @@ export default {
     ctrl = new AbortController();
     const { signal } = ctrl;
     let direction = 'md-to-html'; // or 'html-to-md'
-    let flavor = store.get('flavor', 'gfm');
+    let flavor = FLAVORS.some(f => f.id === store.get('flavor')) ? store.get('flavor') : 'gfm';
     let depsReady = false;
+    let converter = null;
 
     container.innerHTML = TEMPLATE(flavor);
     const el = s => container.querySelector(s);
@@ -28,8 +30,8 @@ export default {
       if (depsReady) return Promise.resolve();
       if (depsLoading) return depsLoading;
       if (statsEl()) statsEl().textContent = 'Loading converter…';
-      depsLoading = load('turndown','turndownGfm','marked','dompurify','githubCss').then(() => {
-        if (window.marked?.use) window.marked.use({ breaks: true, gfm: true });
+      depsLoading = Promise.all([loadConverter(), loadPreviewDeps()]).then(([c]) => {
+        converter = c;
         depsReady = true;
         if (statsEl()) statsEl().textContent = '';
       }).catch(err => {
@@ -43,43 +45,30 @@ export default {
 
     function convert() {
       if (!depsReady) {
-        ensureDeps().then(() => convert()).catch(() => {});
+        ensureDeps().then(() => { if (!signal.aborted) convert(); }).catch(() => {});
         return;
       }
       const input = el('#conv-input').value;
       if (!input.trim()) {
         el('#conv-output').value = '';
-        el('#conv-preview').innerHTML = '';
+        el('#conv-preview').replaceChildren();
         updateStats('');
         return;
       }
       try {
         if (direction === 'md-to-html') {
-          const raw = window.marked.parse(input);
-          const html = window.DOMPurify.sanitize(raw);
-          el('#conv-output').value = formatHtml(html);
-          const previewScroll = el('#conv-preview-row');
-          const prevTop = previewScroll?.scrollTop || 0;
-          el('#conv-preview').innerHTML = html;
-          if (previewScroll) previewScroll.scrollTop = prevTop;
+          // The source is shown exactly as marked writes it (it is text in a
+          // textarea); only the rendered preview needs sanitizing.
+          el('#conv-output').value = markdownToHtml(input).trim();
+          renderPreview(el('#conv-preview'), input, el('#conv-preview-row'));
         } else {
-          const td = getConverter(flavor);
-          const doc = parser.parseFromString(input, 'text/html');
-          const tables = Array.from(doc.body.querySelectorAll('table'));
-          const tableMap = new Map();
-          tables.forEach((t, i) => {
-            const key = `XXTBL${i}XX`;
-            tableMap.set(key, tableToMarkdown(t));
-            const p = doc.createElement('p'); p.textContent = key;
-            t.parentNode.replaceChild(p, t);
-          });
-          let md = td.turndown(doc.body.innerHTML);
-          tableMap.forEach((tbl, key) => { md = md.replace(key, '\n\n' + tbl); });
-          el('#conv-output').value = prettifyMarkdown(md);
+          el('#conv-output').value = converter.convert(input, { flavor });
         }
         updateStats(el('#conv-output').value);
-      } catch(e) {
-        el('#conv-output').value = '<!-- Error: ' + e.message + ' -->';
+      } catch (e) {
+        console.error('[convert] failed:', e);
+        el('#conv-output').value = '';
+        el('#conv-stats').textContent = 'Could not convert this input';
       }
     }
 
@@ -100,7 +89,7 @@ export default {
       const previewHandle  = el('#conv-preview-handle');
       if (previewSection) previewSection.style.display = isHtml ? '' : 'none';
       if (previewHandle)  previewHandle.style.display  = isHtml ? '' : 'none';
-      el('#conv-preview').innerHTML = '';
+      el('#conv-preview').replaceChildren();
       convert();
     }
 
@@ -130,12 +119,13 @@ export default {
     el('#btn-conv-copy').addEventListener('click', async () => {
       const v = el('#conv-output').value;
       if (!v) return;
-      await copyText(v);
+      if (!(await copyText(v))) { toast('Copying was blocked by the browser', 'error'); return; }
       const btn = el('#btn-conv-copy');
-      const orig = btn.textContent;
-      btn.textContent = 'Copied!';
+      const label = btn.querySelector('.btn-label');
+      label.textContent = 'Copied!';
       btn.classList.add('btn-copied');
-      setTimeout(() => { btn.textContent = orig; btn.classList.remove('btn-copied'); }, 1500);
+      clearTimeout(btn._timer);
+      btn._timer = setTimeout(() => { label.textContent = 'Copy'; btn.classList.remove('btn-copied'); }, 1500);
     }, { signal });
 
     el('#btn-conv-download').addEventListener('click', () => {
@@ -146,24 +136,15 @@ export default {
     }, { signal });
 
     el('#btn-conv-print').addEventListener('click', () => {
-      if (!el('#conv-input').value.trim()) return;
-      if (!window.marked || !window.DOMPurify) {
-        toast('Print engine still loading - try again', 'warn');
-        return;
-      }
-      let html;
-      if (direction === 'md-to-html') {
-        html = el('#conv-preview').innerHTML; // already sanitized in convert()
-        if (!html) html = window.DOMPurify.sanitize(window.marked.parse(el('#conv-input').value));
-      } else {
-        html = window.DOMPurify.sanitize(window.marked.parse(el('#conv-output').value || ''));
-      }
-      if (html) printHtml(html);
+      const md = direction === 'md-to-html' ? el('#conv-input').value : el('#conv-output').value;
+      if (!md.trim()) return;
+      printMarkdown(md).catch(() => toast('Could not prepare the print view', 'error'));
     }, { signal });
 
     el('#btn-conv-clear').addEventListener('click', () => {
       el('#conv-input').value = '';
       el('#conv-output').value = '';
+      el('#conv-preview').replaceChildren();
       updateStats('');
     }, { signal });
 
@@ -172,23 +153,15 @@ export default {
     container.querySelectorAll('.flavor-opt').forEach(b => b.classList.toggle('active', b.dataset.flavor === flavor));
     const shared = store.get('currentMarkdown', '');
     if (shared && !el('#conv-input').value) { el('#conv-input').value = shared; convert(); }
+    el('#conv-preview').addEventListener('click', handlePreviewClick, { signal });
   },
 
   unmount() { ctrl?.abort(); ctrl = null; },
 };
 
-function formatHtml(html) {
-  // Simple pretty-printer: add newlines around block elements
-  return html
-    .replace(/<(\/?(p|div|h[1-6]|ul|ol|li|table|tr|td|th|thead|tbody|blockquote|pre|code))/gi, '\n<$1')
-    .replace(/^\n/, '')
-    .split('\n').map(l => l.trim()).filter(l => l).join('\n');
-}
-
 function TEMPLATE(flavor) {
-  const flavors = ['gfm','commonmark','pandoc','rmarkdown','multimarkdown'];
-  const flavorBtns = flavors.map(f =>
-    `<button class="seg-btn flavor-opt${f===flavor?' active':''}" data-flavor="${f}">${f}</button>`
+  const flavorBtns = FLAVORS.map(f =>
+    `<button class="seg-btn flavor-opt${f.id === flavor ? ' active' : ''}" data-flavor="${f.id}">${f.label}</button>`
   ).join('');
   return `
 <div class="tool-shell">
@@ -201,7 +174,7 @@ function TEMPLATE(flavor) {
       <button class="btn btn-secondary btn-sm" id="btn-conv-clear">Clear</button>
       <button class="btn btn-secondary btn-sm" id="btn-conv-download" title="Download"><svg class="icon"><use href="#icon-download"/></svg></button>
       <button class="btn btn-secondary btn-sm" id="btn-conv-print" title="Print / Save as PDF"><svg class="icon"><use href="#icon-print"/></svg></button>
-      <button class="btn btn-primary btn-sm" id="btn-conv-copy"><svg class="icon"><use href="#icon-copy"/></svg> Copy</button>
+      <button class="btn btn-primary btn-sm" id="btn-conv-copy"><svg class="icon"><use href="#icon-copy"/></svg><span class="btn-label">Copy</span></button>
     </div>
   </div>
   <div class="tool-body split-2">

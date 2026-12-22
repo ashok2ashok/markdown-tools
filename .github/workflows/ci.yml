@@ -8,18 +8,48 @@ on:
     paths-ignore:
       - '**.md'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '20'
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            extensions/package-lock.json
+
+      - name: Install (lockfile only, no install scripts)
+        run: npm ci --ignore-scripts
+
       - name: Syntax check
         run: |
-          for f in app.js sw.js shared/*.js tools/*/index.js extensions/src/**/*.js; do
-            [ -e "$f" ] && node --check "$f"
-          done
+          find app.js sw.js shared tools scripts tests extensions/src extensions/build.js \
+            \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+
       - name: Unit tests
         run: npm test
+
+      # vendor/ is what the site actually serves: it must be exactly what the
+      # lockfile produces, so a dependency bump cannot ship half-applied.
+      - name: vendor/ matches package-lock.json
+        run: npm run vendor:check
+
+      - name: Dependency audit
+        run: |
+          npm audit --audit-level=high
+          npm audit --audit-level=high --prefix extensions
+
+      - name: Build browser extension
+        run: |
+          cd extensions
+          npm ci --ignore-scripts
+          node build.js

@@ -1,6 +1,6 @@
 {
   "name": "markdown-tools-extension",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,13 +8,12 @@
     "dev": "node build.js --watch"
   },
   "dependencies": {
-    "dompurify": "^3.2.4",
-    "marked": "^15.0.7",
-    "turndown": "^7.2.0",
-    "turndown-plugin-gfm": "^1.0.2"
+    "dompurify": "3.5.2",
+    "marked": "18.4.4",
+    "turndown": "7.2.5"
   },
   "devDependencies": {
-    "esbuild": "^0.24.0",
-    "sharp": "^0.33.0"
+    "esbuild": "0.28.2",
+    "sharp": "0.35.6"
   }
 }

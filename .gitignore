@@ -1,4 +1,5 @@
 .DS_Store
 scroll_test.html
+node_modules/
 extensions/node_modules/
 extensions/dist/

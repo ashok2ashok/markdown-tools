@@ -3,17 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net https://esm.sh; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://esm.sh; worker-src 'self'; base-uri 'self'; form-action 'none'; object-src 'none';">
-  <title>Markdown Tools</title>
+  <!-- Everything is served from this origin: no CDN, no inline script, no network calls. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none';">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0f172a">
+  <title>Markdown Tools - paste rich text, get clean Markdown</title>
+  <meta name="description" content="Free rich text and HTML to Markdown converter. Paste from Google Docs, Word or any web page and copy clean GFM, CommonMark or Pandoc Markdown. Plus editor, tables, TOC, diff and more. Runs entirely in your browser.">
+  <link rel="canonical" href="https://ashok2ashok.github.io/markdown-tools/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Markdown Tools">
+  <meta property="og:title" content="Markdown Tools - Paste to Markdown">
+  <meta property="og:description" content="Rich text in, clean Markdown out. Paste from Google Docs, Word or any web page and get Markdown, converted in your browser.">
+  <meta property="og:url" content="https://ashok2ashok.github.io/markdown-tools/">
+  <meta name="twitter:card" content="summary">
   <link rel="icon" href="favicon.ico" type="image/x-icon">
-  <link rel="preconnect" href="https://cdn.jsdelivr.net">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
-        crossorigin="anonymous">
+  <link rel="stylesheet" href="vendor/bootstrap-reboot.min.css">
+  <link rel="stylesheet" href="vendor/bootstrap-utilities.min.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="modulepreload" href="shared/store.js">
   <link rel="modulepreload" href="shared/utils.js">
   <link rel="modulepreload" href="shared/deps.js">
+  <link rel="modulepreload" href="shared/html-to-md.js">
+  <link rel="modulepreload" href="shared/markdown.js">
+  <link rel="modulepreload" href="shared/print.js">
+  <link rel="modulepreload" href="tools/paste/index.js">
 </head>
 <body>
 
@@ -98,7 +112,7 @@
 <div class="app-layout" id="appLayout">
 
   <!-- Sidebar -->
-  <aside class="sidebar" id="sidebar" role="navigation" aria-label="Tools">
+  <aside class="sidebar" id="sidebar" aria-label="Tools">
     <div class="sidebar-header">
       <a href="#paste" class="brand-link" aria-label="Markdown Tools home">
         <div class="brand-logo">md</div>
@@ -187,7 +201,7 @@
   <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
 
   <!-- Tool container -->
-  <main class="tool-root" id="toolRoot" role="main">
+  <main class="tool-root" id="toolRoot" tabindex="-1">
     <div class="tool-loading" id="toolLoading" aria-live="polite" aria-label="Loading tool">
       <div class="spinner"></div>
     </div>
@@ -196,7 +210,15 @@
 </div>
 
 <!-- Toast container -->
-<div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+<div class="toast-container" id="toastContainer"></div>
+
+<noscript>
+  <div class="noscript">
+    <h1>Markdown Tools</h1>
+    <p>Markdown Tools converts rich text and HTML from the clipboard to Markdown, in the browser.
+      It needs JavaScript to read and convert what you paste; please enable it.</p>
+  </div>
+</noscript>
 
 <script type="module" src="app.js"></script>
 </body>

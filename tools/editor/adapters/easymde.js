@@ -1,5 +1,6 @@
 // EasyMDE adapter - lightweight MD editor with toolbar + side preview
-import { load } from '../../../shared/deps.js';
+import { load, loadPreviewDeps } from '../../../shared/deps.js';
+import { sanitizeHtml } from '../../../shared/markdown.js';
 
 export default {
   id: 'easymde',
@@ -10,7 +11,7 @@ export default {
     // All assets self-hosted under vendor/. Font Awesome first so EasyMDE
     // toolbar glyphs have their classes/glyphs available immediately.
     // githubCss styles `.markdown-body` preview class.
-    await load('fontAwesome', 'easymde', 'easymdeCss', 'githubCss');
+    await Promise.all([load('fontAwesome', 'easymde', 'easymdeCss'), loadPreviewDeps()]);
   },
 
   async mount(container, initialMd, onChange) {
@@ -21,7 +22,10 @@ export default {
       element: ta,
       initialValue: initialMd || '',
       autofocus: false,
-      spellChecker: false,
+      spellChecker: false,          // would fetch dictionaries from a CDN
+      autoDownloadFontAwesome: false, // self-hosted under vendor/
+      // EasyMDE's own preview renders raw HTML: sanitize it like every other preview.
+      renderingConfig: { sanitizerFunction: sanitizeHtml },
       status: ['lines', 'words', 'cursor'],
       toolbar: [
         'bold', 'italic', 'strikethrough', 'heading', '|',

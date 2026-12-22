@@ -1,7 +1,6 @@
 import { store } from '../../shared/store.js';
 import { debounce, copyText, downloadFile, toast } from '../../shared/utils.js';
-import { printHtml } from '../../shared/print.js';
-import { load } from '../../shared/deps.js';
+import { printMarkdown } from '../../shared/print.js';
 
 // Adapter registry - lazy import to avoid loading CDN deps until selected
 const ADAPTERS = new Map([
@@ -12,8 +11,8 @@ const ADAPTERS = new Map([
 
 const META = [
   { id: 'textarea', label: 'Plain (textarea)', size: '0 KB' },
-  { id: 'easymde',  label: 'EasyMDE',           size: '~200 KB' },
-  { id: 'toastui',  label: 'Toast UI (WYSIWYG)', size: '~500 KB' },
+  { id: 'easymde',  label: 'EasyMDE',           size: '~320 KB' },
+  { id: 'toastui',  label: 'Toast UI (WYSIWYG)', size: '~570 KB' },
 ];
 
 let ctrl = null;
@@ -97,8 +96,7 @@ export default {
     el('#btn-editor-copy').addEventListener('click', async () => {
       const md = activeAdapter?.getValue(activeInstance) ?? currentMd;
       if (!md) return;
-      await copyText(md);
-      toast('Copied!');
+      toast((await copyText(md)) ? 'Copied!' : 'Copying was blocked by the browser');
     }, { signal });
 
     el('#btn-editor-download').addEventListener('click', () => {
@@ -107,11 +105,10 @@ export default {
       downloadFile('document.md', md);
     }, { signal });
 
-    el('#btn-editor-print').addEventListener('click', async () => {
+    el('#btn-editor-print').addEventListener('click', () => {
       const md = activeAdapter?.getValue(activeInstance) ?? currentMd;
       if (!md) return;
-      await load('marked', 'dompurify');
-      printHtml(window.DOMPurify.sanitize(window.marked.parse(md)));
+      printMarkdown(md).catch(() => toast('Could not prepare the print view', 'error'));
     }, { signal });
 
     el('#btn-editor-clear').addEventListener('click', () => {

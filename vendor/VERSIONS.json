@@ -1,0 +1,10 @@
+{
+  "turndown": "7.2.5",
+  "marked": "18.4.4",
+  "dompurify": "3.5.2",
+  "easymde": "2.21.0",
+  "@toast-ui/editor": "3.2.3",
+  "font-awesome": "4.7.0",
+  "bootstrap": "5.3.9",
+  "github-markdown-css": "5.9.0"
+}

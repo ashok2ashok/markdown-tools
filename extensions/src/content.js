@@ -1,4 +1,7 @@
-import { htmlToMarkdown, tableToMarkdown } from './utils/converter.js';
+import { htmlToMarkdown } from './utils/converter.js';
+
+// Relative links and images in the copied HTML are resolved against the page.
+const convert = html => htmlToMarkdown(html, { baseUrl: document.baseURI });
 
 let lastTarget = null;
 
@@ -6,11 +9,11 @@ let lastTarget = null;
 document.addEventListener('contextmenu', e => { lastTarget = e.target; }, true);
 
 chrome.runtime.onMessage.addListener(msg => {
-  switch (msg.action) {
-    case 'copySelection': copySelection(); break;
-    case 'copyTable':     copyTable();     break;
-    case 'copyPage':      copyPage();      break;
-  }
+  const actions = { copySelection, copyTable, copyPage };
+  actions[msg?.action]?.().catch(err => {
+    console.error('[Markdown Tools]', err);
+    toast('Could not copy as Markdown', 'warn');
+  });
 });
 
 function selectionHtml() {
@@ -34,19 +37,21 @@ function nearestTable(el) {
 async function copySelection() {
   const html = selectionHtml();
   if (!html.trim()) { toast('No selection', 'warn'); return; }
-  await clip(htmlToMarkdown(html));
+  await clip(convert(html));
   toast('Copied as Markdown');
 }
 
 async function copyTable() {
   const table = lastTarget ? nearestTable(lastTarget) : null;
   if (!table) { toast('No table at cursor', 'warn'); return; }
-  await clip(tableToMarkdown(table));
+  await clip(convert(table.outerHTML));
   toast('Table copied as Markdown');
 }
 
 async function copyPage() {
-  await clip(htmlToMarkdown(document.body.innerHTML));
+  // Prefer the page's main content over its navigation, banners and footers.
+  const main = document.querySelector('main, [role="main"], article') || document.body;
+  await clip(convert(main.innerHTML));
   toast('Page copied as Markdown');
 }
 

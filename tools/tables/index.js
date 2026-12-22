@@ -1,4 +1,4 @@
-import { rowsToMarkdown, copyText, downloadFile, toast, debounce } from '../../shared/utils.js';
+import { rowsToMarkdown, parsePipeTable, copyText, downloadFile, toast, debounce } from '../../shared/utils.js';
 
 let ctrl = null;
 let rows = [];
@@ -28,18 +28,23 @@ export default {
       if (out) { syncingFromGrid = true; out.value = rowsToMarkdown(rows, alignments); syncingFromGrid = false; }
     }
 
-    function syncFromMarkdown(md) {
-      if (syncingFromGrid) return;
+    /** Loads a pipe table into the grid. Returns false when the text holds no table. */
+    function loadTable(md) {
       const parsed = parsePipeTable(md);
-      if (!parsed.length) return;
-      rows = parsed;
-      cols = Math.max(...parsed.map(r => r.length));
-      rows = rows.map(r => { while (r.length < cols) r.push(''); return r; });
-      alignments = Array(cols).fill('left');
-      buildGrid();
+      if (!parsed.rows.length) return false;
+      cols = Math.max(...parsed.rows.map(r => r.length));
+      rows = parsed.rows.map(r => Array.from({ length: cols }, (_, i) => r[i] ?? ''));
+      alignments = Array.from({ length: cols }, (_, i) => parsed.alignments[i] || 'left');
+      return true;
     }
 
-    function buildGrid() {
+    function syncFromMarkdown(md) {
+      if (syncingFromGrid) return;
+      // Rebuild the grid only: rewriting the textarea would move the caret while typing.
+      if (loadTable(md)) buildGrid({ sync: false });
+    }
+
+    function buildGrid({ sync = true } = {}) {
       const grid = el('#tbl-grid');
       if (!grid) return;
       const table = document.createElement('table');
@@ -92,9 +97,9 @@ export default {
         });
         table.appendChild(tr);
       });
-      grid.innerHTML = '';
-      grid.appendChild(table);
-      syncOutput();
+      grid.replaceChildren(table);
+      table.querySelectorAll('.cell-input').forEach(inp => { inp.style.height = inp.scrollHeight + 'px'; });
+      if (sync) syncOutput();
     }
 
     function addRow() {
@@ -134,8 +139,7 @@ export default {
     container.querySelector('#btn-copy-tbl').addEventListener('click', async () => {
       const md = el('#tbl-output')?.value;
       if (!md) return;
-      await copyText(md);
-      toast('Copied!');
+      toast((await copyText(md)) ? 'Copied!' : 'Copying was blocked by the browser');
     }, { signal });
 
     container.querySelector('#btn-download-tbl').addEventListener('click', () => {
@@ -152,16 +156,13 @@ export default {
     container.querySelector('#btn-parse-import').addEventListener('click', () => {
       const text = importArea.querySelector('textarea').value.trim();
       if (!text) return;
-      const parsed = parsePipeTable(text);
-      if (parsed.length) {
-        rows = parsed;
-        cols = Math.max(...parsed.map(r => r.length));
-        rows = rows.map(r => { while (r.length < cols) r.push(''); return r; });
-        alignments = Array(cols).fill('left');
+      if (loadTable(text)) {
         buildGrid();
         importArea.classList.add('d-none');
         importArea.querySelector('textarea').value = '';
         toast('Table imported');
+      } else {
+        toast('No pipe table found in that text', 'warn');
       }
     }, { signal });
 
@@ -178,13 +179,6 @@ export default {
     rows = [];
   },
 };
-
-function parsePipeTable(text) {
-  return text.split('\n')
-    .filter(l => l.trim().startsWith('|'))
-    .filter(l => !l.match(/^\|[-:\s|]+\|$/)) // skip separator
-    .map(l => l.replace(/^\||\|$/g,'').split('|').map(c => c.trim()));
-}
 
 function TEMPLATE() {
   return `

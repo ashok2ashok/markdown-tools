@@ -1,7 +1,12 @@
 import { htmlToMarkdown } from '../utils/converter.js';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { renderPreview } from '../../../shared/markdown.js';
 import { downloadFile, wordCount, debounce } from '../../../shared/utils.js';
+
+// shared/markdown.js (the web app's sanitizing renderer) looks these up as globals.
+window.marked = marked;
+window.DOMPurify = DOMPurify;
 
 const PREVIEW_CHAR_LIMIT = 200_000;
 
@@ -9,7 +14,6 @@ let md = '';
 let lastHtml = '';
 let flavor  = localStorage.getItem('c2md-ext-flavor')  || 'gfm';
 let smartTypo = localStorage.getItem('c2md-ext-smart') === 'true';
-let prettify  = localStorage.getItem('c2md-ext-pretty') !== 'false';
 let view = 'split';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -22,23 +26,35 @@ document.addEventListener('DOMContentLoaded', () => {
   const dlBtn     = document.getElementById('dlBtn');
   const flavorSel = document.getElementById('flavor');
   const smartChk  = document.getElementById('smartTypo');
-  const prettyChk = document.getElementById('prettify');
   const viewBtns  = document.querySelectorAll('[data-view]');
   const themeBtn  = document.getElementById('themeBtn');
 
   // Init
   flavorSel.value = flavor;
   smartChk.checked  = smartTypo;
-  prettyChk.checked = prettify;
   applyTheme();
   applyView();
 
-  // Paste anywhere on the page
+  // Paste anywhere on the page. Inside the editor, rich text is converted and
+  // lands at the caret (unless everything is selected); plain text is left to the browser.
   document.addEventListener('paste', e => {
-    const html = e.clipboardData.getData('text/html');
-    if (html) { e.preventDefault(); convert(html); return; }
-    const text = e.clipboardData.getData('text/plain');
-    if (text) { e.preventDefault(); setMd(text); }
+    const data = e.clipboardData;
+    if (!data) return;
+    const html = data.getData('text/html');
+    const text = data.getData('text/plain');
+    if (e.target === output) {
+      if (!html) return;
+      e.preventDefault();
+      const all = output.selectionStart === 0 && output.selectionEnd === output.value.length;
+      if (all) { convert(html); return; }
+      output.setRangeText(htmlToMarkdown(html, { flavor, asciiPunctuation: smartTypo }) || text,
+        output.selectionStart, output.selectionEnd, 'end');
+      lastHtml = '';
+      output.dispatchEvent(new Event('input'));
+      return;
+    }
+    if (html) { e.preventDefault(); convert(html); }
+    else if (text) { e.preventDefault(); lastHtml = ''; setMd(text); }
   });
 
   // Drag & drop HTML file or HTML data
@@ -75,7 +91,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     } catch {
       output.focus();
-      alert('Paste with Ctrl+V / ⌘V anywhere on this page.');
+      stats.textContent = 'Clipboard access was not allowed - paste with Ctrl+V / ⌘V instead.';
     }
   });
 
@@ -91,7 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   copyBtn.addEventListener('click', async () => {
     if (!md) return;
-    await navigator.clipboard.writeText(md);
+    try { await navigator.clipboard.writeText(md); } catch { return; }
     copyBtn.textContent = 'Copied!';
     setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
   });
@@ -108,12 +124,6 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.setItem('c2md-ext-smart', smartTypo);
     if (lastHtml) convert(lastHtml);
   });
-  prettyChk.addEventListener('change', () => {
-    prettify = prettyChk.checked;
-    localStorage.setItem('c2md-ext-pretty', prettify);
-    if (lastHtml) convert(lastHtml);
-  });
-
   viewBtns.forEach(btn => {
     btn.addEventListener('click', () => {
       view = btn.dataset.view;
@@ -131,7 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function convert(html) {
     lastHtml = html;
-    setMd(htmlToMarkdown(html, { flavor, smartTypo, prettify }));
+    setMd(htmlToMarkdown(html, { flavor, asciiPunctuation: smartTypo }));
   }
 
   function setMd(text) {
@@ -146,10 +156,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function updatePreview() {
     const src = md || '';
     if (src.length > PREVIEW_CHAR_LIMIT) {
-      preview.innerHTML = `<p style="opacity:.7;font-style:italic">Preview paused - document is very large (${Math.round(src.length/1000)}K chars).</p>`;
+      const note = document.createElement('p');
+      note.style.cssText = 'opacity:.7;font-style:italic';
+      note.textContent = `Preview paused - document is very large (${Math.round(src.length / 1000)}K chars).`;
+      preview.replaceChildren(note);
       return;
     }
-    preview.innerHTML = DOMPurify.sanitize(marked.parse(src));
+    renderPreview(preview, src, preview);
   }
 
   function updateStats() {

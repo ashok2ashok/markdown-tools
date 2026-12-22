@@ -30,7 +30,12 @@ export default {
         lastMd = md;
       }
       const headings = cachedHeadings.filter(h => h.level >= minDepth && h.level <= maxDepth);
-      if (!headings.length) { el('#toc-output').value = ''; renderPreview(''); return; }
+      if (!headings.length) {
+        el('#toc-output').value = '';
+        el('#toc-count').textContent = '';
+        renderPreview([]);
+        return;
+      }
 
       const minLevel = Math.min(...headings.map(h => h.level));
       const counters = {};
@@ -45,28 +50,31 @@ export default {
           for (const k of Object.keys(counters)) { if (+k > lvl) delete counters[+k]; }
           marker = counters[lvl] + '. ';
         }
-        const text = links ? `[${h.text}](#${h.slug})` : h.text;
+        // Heading text is plain text here: brackets must not end the link early.
+        const label = h.text.replace(/([\\[\]])/g, '\\$1');
+        const text = links ? `[${label}](#${h.slug})` : label;
         return pad + marker + text;
       });
 
       const toc = tocLines.join('\n');
       el('#toc-output').value = toc;
-      renderPreview(toc);
-      el('#toc-count').textContent = headings.length + ' headings';
+      renderPreview(headings.map(h => ({ depth: h.level - minLevel, text: h.text })));
+      el('#toc-count').textContent = `${headings.length} heading${headings.length === 1 ? '' : 's'}`;
     }
 
-    function renderPreview(toc) {
-      const lines = toc.split('\n');
-      const items = lines.map(l => {
-        const depth = (l.match(/^(\s+)/)?.[1].length || 0) / 2;
-        const text = l.replace(/^[\s\-*\d.]+/, '').trim();
-        return `<div style="padding-left:${depth*16}px;font-size:var(--text-sm);padding-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${depth===0?'var(--text)':'var(--text-muted)'}">${escHtml(text)}</div>`;
-      }).join('');
-      el('#toc-preview').innerHTML = items || '<p class="text-muted text-xs">TOC will appear here</p>';
-    }
-
-    function escHtml(s) {
-      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    function renderPreview(entries) {
+      const preview = el('#toc-preview');
+      if (!entries.length) {
+        preview.innerHTML = '<p class="text-muted text-xs">TOC will appear here</p>';
+        return;
+      }
+      preview.replaceChildren(...entries.map(({ depth, text }) => {
+        const row = document.createElement('div');
+        row.className = 'toc-row' + (depth === 0 ? ' toc-row-top' : '');
+        row.style.paddingLeft = depth * 16 + 'px';
+        row.textContent = text;
+        return row;
+      }));
     }
 
     const schedGen = debounce(generate, 300);
@@ -92,8 +100,7 @@ export default {
     el('#btn-copy-toc').addEventListener('click', async () => {
       const v = el('#toc-output').value;
       if (!v) return;
-      await copyText(v);
-      toast('Copied!');
+      toast((await copyText(v)) ? 'Copied!' : 'Copying was blocked by the browser');
     }, { signal });
 
     el('#btn-download-toc').addEventListener('click', () => {
@@ -107,9 +114,12 @@ export default {
       if (!toc || !md) return;
       let result;
       // Replace <!-- toc --> block if exists
-      if (md.includes('<!-- toc -->')) {
-        result = md.replace(/<!-- toc -->[\s\S]*?<!-- \/toc -->/,`<!-- toc -->\n${toc}\n<!-- /toc -->`);
-        if (!result.includes('<!-- toc -->')) result = result.replace('<!-- toc -->', `<!-- toc -->\n${toc}\n<!-- /toc -->`);
+      // Function replacers: a `$` in a heading must not be read as a replacement pattern.
+      const block = `<!-- toc -->\n${toc}\n<!-- /toc -->`;
+      if (/<!-- toc -->[\s\S]*?<!-- \/toc -->/.test(md)) {
+        result = md.replace(/<!-- toc -->[\s\S]*?<!-- \/toc -->/, () => block);
+      } else if (md.includes('<!-- toc -->')) {
+        result = md.replace('<!-- toc -->', () => block);
       } else {
         // Insert after first H1
         const h1Match = md.match(/^# .+$/m);
@@ -121,6 +131,7 @@ export default {
         }
       }
       el('#toc-input').value = result;
+      store.set('currentMarkdown', result);
       generate();
       toast('TOC inserted into source');
     }, { signal });

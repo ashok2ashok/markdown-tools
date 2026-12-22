@@ -1,7 +1,8 @@
-import { prettifyMarkdown, smartTypography, copyText, downloadFile, toast, debounce, diffLines } from '../../shared/utils.js';
+import {
+  prettifyMarkdown, smartTypography, copyText, downloadFile, toast, debounce, diffLines, mapLines, escapeHtml,
+} from '../../shared/utils.js';
 import { store } from '../../shared/store.js';
-import { load } from '../../shared/deps.js';
-import { printHtml } from '../../shared/print.js';
+import { printMarkdown } from '../../shared/print.js';
 
 let ctrl = null;
 
@@ -12,7 +13,15 @@ const RE_TRAILING_WS   = /\s+$/;
 const RE_HEADING_NOSP  = /^#{1,6}[^#\s]/;
 const RE_LIST_MARKER   = /^\s*[*+]\s/;
 const RE_LIST_REPLACE  = /^(\s*)[*+](\s)/;
-const RE_3BLANKS       = /\n{3,}/g;
+
+// Everything here works on prose only: fenced code is passed through untouched.
+const outsideCode = (md, fn) => mapLines(md, (line, inCode) => (inCode ? line : fn(line))).join('\n');
+
+// Two trailing spaces are a hard line break, not stray whitespace.
+const trimTrailing = line => {
+  const trimmed = line.trimEnd();
+  return trimmed && line.length - trimmed.length === 2 && line.endsWith('  ') ? line : trimmed;
+};
 
 export default {
   id: 'format',
@@ -37,9 +46,9 @@ export default {
 
     function format(md, opts) {
       let out = md;
-      if (opts.trailing)    out = out.split('\n').map(l => l.trimEnd()).join('\n');
+      if (opts.trailing)    out = outsideCode(out, trimTrailing);
       if (opts.normalize)   out = prettifyMarkdown(out);
-      if (opts.blanks)      out = out.replace(RE_3BLANKS, '\n\n');
+      if (opts.blanks)      out = collapseBlanks(out);
       if (opts.listMarkers) out = normalizeListMarkers(out);
       if (opts.smartTypo)   out = smartTypography(out);
       if (opts.finalNewline && !out.endsWith('\n')) out += '\n';
@@ -47,18 +56,26 @@ export default {
     }
 
     function normalizeListMarkers(md) {
-      return md.split('\n').map(line => {
-        if (RE_LIST_MARKER.test(line)) return line.replace(RE_LIST_REPLACE, '$1-$2');
-        return line;
-      }).join('\n');
+      return outsideCode(md, line => (RE_LIST_MARKER.test(line) ? line.replace(RE_LIST_REPLACE, '$1-$2') : line));
+    }
+
+    function collapseBlanks(md) {
+      const out = [];
+      let prevBlank = false;
+      mapLines(md, (line, inCode) => {
+        const blank = !inCode && line.trim() === '';
+        if (blank && prevBlank) return;
+        out.push(line);
+        prevBlank = blank;
+      });
+      return out.join('\n');
     }
 
     function lint(md) {
       const warnings = [];
-      const lines = md.split('\n');
       const headings = Object.create(null);
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
+      mapLines(md, (l, inCode, i) => {
+        if (inCode) return;
         const hm = l.match(RE_HEADING);
         if (hm) {
           const text = hm[2].trim();
@@ -68,9 +85,9 @@ export default {
         if (RE_BARE_URL.test(l) && !RE_LINKED_URL.test(l) && !l.startsWith('    ') && !l.startsWith('\t')) {
           warnings.push({ line: i+1, msg: 'Bare URL - wrap in <…> or [text](url)' });
         }
-        if (RE_TRAILING_WS.test(l)) warnings.push({ line: i+1, msg: 'Trailing whitespace' });
+        if (RE_TRAILING_WS.test(l) && trimTrailing(l) !== l) warnings.push({ line: i+1, msg: 'Trailing whitespace' });
         if (RE_HEADING_NOSP.test(l)) warnings.push({ line: i+1, msg: 'Heading missing space after #' });
-      }
+      });
       return warnings;
     }
 
@@ -97,7 +114,7 @@ export default {
         lintEl.innerHTML =
           `<span class="badge badge-warning" style="margin:2px">${warns.length} lint hint${warns.length === 1 ? '' : 's'}</span>` +
           warns.map(w =>
-            `<div class="badge badge-warning" style="margin:2px;display:inline-flex">L${w.line}: ${w.msg}</div>`
+            `<div class="badge badge-warning" style="margin:2px;display:inline-flex">L${w.line}: ${escapeHtml(w.msg)}</div>`
           ).join('');
       } else {
         lintEl.innerHTML = '<span class="badge badge-success">No issues found</span>';
@@ -116,7 +133,7 @@ export default {
       container.innerHTML = `<div class="diff-output">${html}</div>`;
     }
 
-    function esc(s='') { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    const esc = escapeHtml;
 
     // Auto-populate from shared markdown state
     const shared = store.get('currentMarkdown', '');
@@ -137,24 +154,23 @@ export default {
     el('#btn-apply').addEventListener('click', () => {
       const out = el('#fmt-output').value;
       el('#fmt-input').value = out;
+      store.set('currentMarkdown', out);
       run();
       toast('Applied to input');
     }, { signal });
 
     el('#btn-copy-fmt').addEventListener('click', async () => {
-      await copyText(el('#fmt-output').value || '');
-      toast('Copied!');
+      toast((await copyText(el('#fmt-output').value || '')) ? 'Copied!' : 'Copying was blocked by the browser');
     }, { signal });
 
     el('#btn-download-fmt').addEventListener('click', () => {
       downloadFile('formatted.md', el('#fmt-output').value || '');
     }, { signal });
 
-    el('#btn-print-fmt').addEventListener('click', async () => {
+    el('#btn-print-fmt').addEventListener('click', () => {
       const md = el('#fmt-output').value || '';
       if (!md) return;
-      await load('marked', 'dompurify');
-      printHtml(window.DOMPurify.sanitize(window.marked.parse(md)));
+      printMarkdown(md).catch(() => toast('Could not prepare the print view', 'error'));
     }, { signal });
 
     el('#btn-clear-fmt').addEventListener('click', () => {

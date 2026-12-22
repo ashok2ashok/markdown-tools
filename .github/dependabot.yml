@@ -1,0 +1,26 @@
+# Keeps the pinned libraries and actions current.
+# After a bump to the root package, run `npm run vendor` and commit vendor/:
+# CI fails until vendor/ matches the lockfile.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      web-app:
+        patterns: ['*']
+  - package-ecosystem: npm
+    directory: /extensions
+    schedule:
+      interval: weekly
+    groups:
+      extension:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

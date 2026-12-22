@@ -147,6 +147,8 @@
       font-size: 13px; font-family: var(--sans); cursor: pointer;
     }
     .chk-label { display: flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; user-select: none; }
+    /* A remote image is never fetched: its alt text stands in for it. */
+    .img-placeholder { display: inline-block; padding: 1px 6px; border: 1px dashed var(--border); border-radius: 4px; color: var(--muted); font-size: .85em; }
   </style>
 </head>
 <body>
@@ -176,8 +178,7 @@
       <option value="multimarkdown">MultiMarkdown</option>
     </select>
     <div class="sep"></div>
-    <label class="chk-label"><input type="checkbox" id="smartTypo"> Smart typography</label>
-    <label class="chk-label"><input type="checkbox" id="prettify" checked> Prettify</label>
+    <label class="chk-label" title="Write “quotes”, dashes and … in ASCII"><input type="checkbox" id="smartTypo"> ASCII punctuation</label>
     <div class="sep"></div>
     <button class="btn" id="pasteBtn">Paste from clipboard</button>
     <div class="spacer"></div>

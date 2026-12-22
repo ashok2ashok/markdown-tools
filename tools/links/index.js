@@ -1,4 +1,4 @@
-import { extractLinks, copyText, downloadFile, toast, debounce, sanitizeUrl } from '../../shared/utils.js';
+import { extractLinks, copyText, downloadFile, toast, debounce, sanitizeUrl, csvCell } from '../../shared/utils.js';
 import { store } from '../../shared/store.js';
 
 let ctrl = null;
@@ -28,6 +28,7 @@ export default {
       const tbody = el('#links-tbody');
 
       if (!filtered.length) {
+        currentFiltered = [];
         tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:var(--sp-6);color:var(--text-muted)">
           ${allLinks.length ? 'No links match filter.' : 'No links found. Paste markdown above.'}
         </td></tr>`;
@@ -75,15 +76,18 @@ export default {
       if (!allLinks.length) return;
       const rows = [['Type','Text','URL']];
       allLinks.forEach(l => rows.push([l.type, l.text||'', l.url||'']));
-      const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
-      downloadFile('links.csv', csv, 'text/csv');
+      // csvCell also defuses cells a spreadsheet would run as formulas (=, +, -, @).
+      const csv = rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+      downloadFile('links.csv', csv, 'text/csv;charset=utf-8');
     }
 
     function exportMarkdown() {
       if (!allLinks.length) return;
       const lines = allLinks.map(l => {
-        if (l.type === 'image') return `![${l.text||''}](${l.url||''})`;
-        return `[${l.text||''}](${l.url||''})`;
+        const url = /[\s()]/.test(l.url || '') ? `<${l.url}>` : (l.url || '');
+        if (l.type === 'image') return `![${l.text||''}](${url})`;
+        if (l.type === 'reference') return `[${l.text||''}]: ${url}`;
+        return l.text ? `[${l.text}](${url})` : `<${l.url}>`;
       });
       downloadFile('links.md', lines.join('\n'));
     }
@@ -114,12 +118,13 @@ export default {
       const filtered = filter === 'all' ? allLinks : allLinks.filter(l => l.type === filter);
       const text = filtered.map(l => l.url || '').filter(Boolean).join('\n');
       if (!text) { toast('No URLs to copy'); return; }
-      await copyText(text);
+      if (!(await copyText(text))) { toast('Copying was blocked by the browser', 'error'); return; }
       const btn = el('#btn-links-copy');
-      const orig = btn.textContent;
-      btn.textContent = 'Copied!';
+      const label = btn.querySelector('.btn-label');
+      label.textContent = 'Copied!';
       btn.classList.add('btn-copied');
-      setTimeout(() => { btn.textContent = orig; btn.classList.remove('btn-copied'); }, 1500);
+      clearTimeout(btn._timer);
+      btn._timer = setTimeout(() => { label.textContent = 'Copy URLs'; btn.classList.remove('btn-copied'); }, 1500);
     }, { signal });
 
     el('#btn-links-csv').addEventListener('click', exportCsv, { signal });
@@ -164,7 +169,7 @@ function TEMPLATE() { return `
       <button class="btn btn-secondary btn-sm" id="btn-links-md">↓ MD</button>
       <button class="btn btn-secondary btn-sm" id="btn-links-csv">↓ CSV</button>
       <button class="btn btn-secondary btn-sm" id="btn-links-clear">Clear</button>
-      <button class="btn btn-primary btn-sm" id="btn-links-copy"><svg class="icon"><use href="#icon-copy"/></svg> Copy URLs</button>
+      <button class="btn btn-primary btn-sm" id="btn-links-copy"><svg class="icon"><use href="#icon-copy"/></svg><span class="btn-label">Copy URLs</span></button>
     </div>
   </div>
   <div class="tool-body flex-col">
