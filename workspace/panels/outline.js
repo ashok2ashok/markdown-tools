@@ -1,8 +1,27 @@
 // Outline: the document's headings, to jump by - and the table of contents
 // they make, to insert or keep up to date.
-import { extractHeadings, buildToc } from '../../shared/utils.js';
+import { extractHeadings, buildToc, mapLines } from '../../shared/utils.js';
 
-const TOC_BLOCK = /<!-- toc -->[\s\S]*?<!-- \/toc -->/;
+/**
+ * Where the table of contents sits: `{ start, end }` character offsets of
+ * the `<!-- toc -->` … `<!-- /toc -->` block (or of a lone opening marker).
+ * Markers inside code blocks are examples, not the real thing.
+ */
+function findTocBlock(md) {
+  let offset = 0;
+  let open = null;
+  let found = null;
+  mapLines(md, (line, inCode) => {
+    const start = offset;
+    offset += line.length + 1;
+    if (inCode || found) return;
+    const at = line.indexOf('<!-- toc -->');
+    if (open === null && at >= 0) open = start + at;
+    const close = line.indexOf('<!-- /toc -->');
+    if (open !== null && close >= 0 && start + close > open) found = { start: open, end: start + close + '<!-- /toc -->'.length };
+  });
+  return found ?? (open === null ? null : { start: open, end: open + '<!-- toc -->'.length });
+}
 
 export default {
   mount(host, ctx) {
@@ -60,7 +79,7 @@ export default {
       const toc = buildToc(headings, { ...opts, indent: opts.indent === 'tab' ? '\t' : '  ' });
       q('#toc-output').value = toc;
       q('#toc-copy').disabled = q('#toc-insert').disabled = !toc;
-      q('#toc-insert').textContent = TOC_BLOCK.test(ctx.text()) ? 'Update in document' : 'Insert into document';
+      q('#toc-insert').textContent = findTocBlock(ctx.text()) ? 'Update in document' : 'Insert into document';
 
       const list = q('#ol-list');
       if (!headings.length) {
@@ -75,9 +94,10 @@ export default {
         item.style.paddingLeft = 8 + (h.level - top) * 16 + 'px';
         item.textContent = h.text;
         item.title = `Go to "${h.text}"`;
+        const nth = headings.slice(0, i).filter(x => x.level === h.level && x.text === h.text).length;
         item.addEventListener('click', () => {
           ctx.selectLine(h.line);
-          ctx.scrollPreviewToHeading(i);
+          ctx.scrollPreviewToHeading({ level: h.level, text: h.text, nth });
         }, { signal });
         return item;
       }));
@@ -88,14 +108,16 @@ export default {
     q('#toc-copy').addEventListener('click', () => ctx.copy(q('#toc-output').value, 'Table of contents copied'), { signal });
 
     q('#toc-insert').addEventListener('click', () => {
-      const toc = q('#toc-output').value;
+      // From the text as it is this instant, not as of the last refresh.
       const md = ctx.text();
+      headings = extractHeadings(md);
+      render();
+      const toc = q('#toc-output').value;
       if (!toc) return;
-      // Function replacers: a `$` in a heading must not be read as a replacement pattern.
       const block = `<!-- toc -->\n${toc}\n<!-- /toc -->`;
+      const existing = findTocBlock(md);
       let result;
-      if (TOC_BLOCK.test(md)) result = md.replace(TOC_BLOCK, () => block);
-      else if (md.includes('<!-- toc -->')) result = md.replace('<!-- toc -->', () => block);
+      if (existing) result = md.slice(0, existing.start) + block + md.slice(existing.end);
       else {
         // After the first top-level heading, or else at the top.
         const first = headings.find(h => h.level === 1);

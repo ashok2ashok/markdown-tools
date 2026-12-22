@@ -46,6 +46,9 @@ export default {
         cm.setSelection(cm.posFromIndex(start), cm.posFromIndex(end));
         cm.scrollIntoView({ from: cm.posFromIndex(start), to: cm.posFromIndex(end) }, 80);
       },
+      // CodeMirror measures itself when shown: after its pane was hidden it
+      // must be told to look again, or it paints nothing (or the old text).
+      refresh: () => cm.refresh(),
       destroy() {
         try { editor.toTextArea(); } catch { /* already detached */ }
         editor.cleanup?.();

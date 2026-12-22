@@ -6,6 +6,13 @@ const blankTable = () => ({ rows: [['Column 1', 'Column 2', 'Column 3'], ['', ''
 const ALIGN_LABEL = { left: 'L', center: 'C', right: 'R' };
 const NEXT_ALIGN = { left: 'center', center: 'right', right: 'left' };
 
+// A table inside a list item or a block quote carries that indentation or
+// `>` on every line: it is taken off to read the table and put back to write it.
+const RE_PREFIX = /^[ \t]*(?:>[ \t]?)*/;
+const prefixOf = text => text.match(RE_PREFIX)[0];
+const withoutPrefix = (text, prefix) =>
+  text.split('\n').map(l => (l.startsWith(prefix) ? l.slice(prefix.length) : l.replace(RE_PREFIX, ''))).join('\n');
+
 export default {
   mount(host, ctx) {
     const { signal } = ctx;
@@ -28,19 +35,25 @@ export default {
 </div>`;
     const q = sel => host.querySelector(sel);
 
-    let tables = [];        // the document's tables, as found on the last update
+    let tables = [];        // the document's tables, as found on the last look
     let current = NEW;      // index into `tables`, or NEW
+    let loadedText = null;  // source of the table in the grid: how it is found again when the document moves
+    let prefix = '';        // indentation / quote markers of that table
     let rows = [];
     let alignments = [];
     let dirty = false;      // the grid holds edits not yet applied
     let first = true;
+    let pendingStart = -1;  // where a table was just inserted: select it once it is found
+    let busy = false;       // a write is on its way to the document: no second one meanwhile
 
-    const markdown = () => rowsToMarkdown(rows, alignments);
+    const markdown = () => rowsToMarkdown(rows, alignments).split('\n').map(l => prefix + l).join('\n');
     const cols = () => (rows[0] ? rows[0].length : 0);
 
     function loadCurrent() {
       const source = current === NEW ? null : tables[current];
-      const parsed = source ? parsePipeTable(source.text) : blankTable();
+      loadedText = source ? source.text : null;
+      prefix = source ? prefixOf(source.text) : '';
+      const parsed = source ? parsePipeTable(withoutPrefix(source.text, prefix)) : blankTable();
       const width = Math.max(1, ...parsed.rows.map(r => r.length));
       rows = parsed.rows.length ? parsed.rows.map(r => Array.from({ length: width }, (_, i) => r[i] ?? '')) : blankTable().rows;
       alignments = Array.from({ length: rows[0].length }, (_, i) => parsed.alignments[i] || 'left');
@@ -48,11 +61,24 @@ export default {
       buildGrid();
     }
 
+    /**
+     * Finds the table in the grid again after the document changed. Tables
+     * are known by their text, not their position: deleting the one above
+     * must not make the grid overwrite its neighbour.
+     */
+    function relocate() {
+      if (current === NEW) return true;
+      if (tables[current]?.text === loadedText) return true;
+      const found = tables.findIndex(t => t.text === loadedText);
+      if (found >= 0) { current = found; return true; }
+      return false;
+    }
+
     function renderPicker() {
       const pick = q('#tbl-pick');
       pick.replaceChildren(
         ...tables.map((t, i) => {
-          const header = parsePipeTable(t.text).rows[0] || [];
+          const header = parsePipeTable(withoutPrefix(t.text, prefixOf(t.text))).rows[0] || [];
           const label = header.filter(Boolean).join(', ');
           return Object.assign(document.createElement('option'), { value: String(i), textContent: `Table ${i + 1}${label ? ': ' + (label.length > 40 ? label.slice(0, 40) + '…' : label) : ''}` });
         }),
@@ -119,42 +145,61 @@ export default {
     q('#tbl-del-col').addEventListener('click', change(() => { if (cols() > 1) { rows.forEach(r => r.pop()); alignments.pop(); } }), { signal });
 
     q('#tbl-pick').addEventListener('change', e => {
+      // Edits not yet in the document are set aside, not lost.
+      const aside = dirty ? { current, loadedText, prefix, rows, alignments } : null;
       current = e.target.value === NEW ? NEW : +e.target.value;
       renderPicker();
       loadCurrent();
-      if (current !== NEW) ctx.select(tables[current].start, tables[current].end);
+      if (aside) {
+        ctx.toast('The edits to the other table were not applied.', 'warn', 8000, {
+          label: 'Bring them back',
+          onClick: () => {
+            if (signal.aborted) return;
+            ({ current, loadedText, prefix, rows, alignments } = aside);
+            dirty = true;
+            if (!relocate()) { current = NEW; loadedText = null; }
+            renderPicker();
+            buildGrid();
+          },
+        });
+      }
     }, { signal });
 
     q('#tbl-copy').addEventListener('click', () => ctx.copy(markdown(), 'Table copied'), { signal });
 
     q('#tbl-apply').addEventListener('click', () => {
+      if (busy) return;
+      // Against the document as it is this instant, not as of the last refresh.
+      const text = ctx.text();
+      tables = findPipeTables(text);
+      if (!relocate()) { current = NEW; loadedText = null; prefix = ''; }
       const md = markdown();
+      busy = true;
+      dirty = false;
       if (current === NEW) {
         // At the caret, on lines of its own; at the end when the editor cannot say where.
-        const text = ctx.text();
         const at = ctx.selection()?.end ?? text.length;
         const before = text.slice(0, at);
         const after = text.slice(at);
         const lead = !before ? '' : before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
         const tail = !after ? '\n' : after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
-        const start = at + lead.length;
-        dirty = false;
-        pendingStart = start;
+        pendingStart = at + lead.length;
+        loadedText = md;
         ctx.replaceRange(lead + md + tail, at, at);
         ctx.toast('Table inserted');
       } else {
         const t = tables[current];
-        dirty = false;
+        loadedText = md;
         ctx.replaceRange(md, t.start, t.end);
         ctx.toast('Table updated');
       }
     }, { signal });
 
-    let pendingStart = -1; // where a table was just inserted: select it once it is found
-
     return {
       update(text) {
+        busy = false;
         tables = findPipeTables(text);
+        let reload = first || !dirty;
         if (pendingStart >= 0) {
           const inserted = tables.findIndex(t => t.start === pendingStart);
           pendingStart = -1;
@@ -164,12 +209,13 @@ export default {
           const at = ctx.selection()?.start ?? -1;
           const under = tables.findIndex(t => at >= t.start && at <= t.end);
           current = under >= 0 ? under : tables.length ? 0 : NEW;
-        } else if (current !== NEW && current >= tables.length) {
-          current = tables.length ? tables.length - 1 : NEW;
+        } else if (!relocate()) {
+          // The table in the grid is no longer in the document as it was loaded.
+          if (dirty) { current = NEW; loadedText = null; prefix = ''; }       // keep the edits; they can be inserted
+          else current = tables.length ? Math.min(current, tables.length - 1) : NEW; // follow the document
         }
         renderPicker();
-        // Edits in progress stay; otherwise the grid follows the document.
-        if (first || !dirty) loadCurrent();
+        if (reload) loadCurrent();
         first = false;
       },
     };

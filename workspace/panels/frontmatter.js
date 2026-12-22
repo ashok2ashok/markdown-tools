@@ -1,5 +1,7 @@
 // Front matter: the YAML block at the top of the document, as fields.
-import { parseFrontMatter, serializeFrontMatter, frontMatterLength, isRawYaml, escapeHtml } from '../../shared/utils.js';
+import {
+  parseFrontMatterEntries, serializeFrontMatterEntries, frontMatterLength, isRawYaml, escapeHtml,
+} from '../../shared/utils.js';
 
 const esc = escapeHtml;
 const typeOf = v => (isRawYaml(v) ? 'raw' : Array.isArray(v) ? 'array' : typeof v === 'boolean' ? 'boolean' : typeof v === 'number' ? 'number' : 'string');
@@ -26,23 +28,29 @@ export default {
 </div>`;
     const q = sel => host.querySelector(sel);
 
-    let fields = [];   // [{ key, value, type }]
+    // Every line of the block, in order. A field is `{ key, value, type, raw }`;
+    // anything else (a comment, a blank line) is `{ raw }` and is only carried
+    // through. `raw` is the field's source: while it is there the field is
+    // written back exactly as it was, so only what was edited ever changes.
+    let entries = [];
     let dirty = false; // the fields hold edits not yet applied
     let has = false;   // the document has front matter
     let first = true;
 
-    const data = () => Object.fromEntries(fields.filter(f => f.key.trim()).map(f => [f.key.trim(), f.value]));
+    const fields = () => entries.filter(e => e.key !== undefined);
+    const yaml = () => serializeFrontMatterEntries(entries);
 
     function renderYaml() {
-      const named = fields.some(f => f.key.trim());
-      q('#fm-yaml').textContent = named ? serializeFrontMatter(data()) : '';
+      const named = fields().some(f => f.key.trim());
+      q('#fm-yaml').textContent = named ? yaml() : '';
       q('#fm-apply').disabled = !named || (!dirty && has);
       q('#fm-apply').textContent = has ? 'Update in document' : 'Add to document';
       q('#fm-remove').hidden = !has;
-      q('#fm-state').textContent = has || fields.length ? '' : 'This document has no front matter yet.';
+      q('#fm-state').textContent = has || fields().length ? '' : 'This document has no front matter yet.';
     }
 
-    const changed = () => { dirty = true; renderYaml(); };
+    // An edited field is no longer its source text: it is written from its value.
+    const changed = f => { delete f.raw; dirty = true; renderYaml(); };
 
     function valueControl(f, i) {
       if (f.type === 'raw') {
@@ -70,7 +78,7 @@ export default {
 
     function renderFields() {
       const list = q('#fm-fields');
-      list.replaceChildren(...fields.map((f, i) => {
+      list.replaceChildren(...fields().map((f, i) => {
         const row = document.createElement('div');
         row.className = 'fm-row';
         row.innerHTML = `
@@ -83,22 +91,22 @@ export default {
           <button class="btn btn-quiet btn-sm fm-del" type="button" aria-label="Delete field ${i + 1}">Delete</button>`;
         const on = (sel, type, fn) => row.querySelectorAll(sel).forEach(el => el.addEventListener(type, e => fn(el, e), { signal }));
 
-        on('.fm-key', 'input', el => { f.key = el.value; changed(); });
-        on('.fm-type', 'change', el => { f.type = el.value; f.value = defaultFor(el.value); dirty = true; renderFields(); });
-        on('.fm-del', 'click', () => { fields.splice(i, 1); dirty = true; renderFields(); });
-        on('.fm-raw', 'input', el => { f.value = { __yaml: el.value }; changed(); });
-        on('.fm-bool-inp', 'change', el => { f.value = el.checked; el.nextElementSibling.textContent = String(el.checked); changed(); });
+        on('.fm-key', 'input', el => { f.key = el.value; changed(f); });
+        on('.fm-type', 'change', el => { f.type = el.value; f.value = defaultFor(el.value); changed(f); renderFields(); });
+        on('.fm-del', 'click', () => { entries.splice(entries.indexOf(f), 1); dirty = true; renderFields(); });
+        on('.fm-raw', 'input', el => { f.value = { __yaml: el.value }; changed(f); });
+        on('.fm-bool-inp', 'change', el => { f.value = el.checked; el.nextElementSibling.textContent = String(el.checked); changed(f); });
         on('.fm-value', 'input', el => {
           const n = Number(el.value);
           f.value = f.type === 'number' ? (Number.isFinite(n) ? n : 0) : el.value;
-          changed();
+          changed(f);
         });
-        on('.fm-item', 'input', el => { f.value[+el.dataset.j] = el.value; changed(); });
-        on('.fm-item-del', 'click', el => { f.value.splice(+el.dataset.j, 1); dirty = true; renderFields(); });
+        on('.fm-item', 'input', el => { f.value[+el.dataset.j] = el.value; changed(f); });
+        on('.fm-item-del', 'click', el => { f.value.splice(+el.dataset.j, 1); changed(f); renderFields(); });
         on('.fm-item-add', 'click', () => {
           if (!Array.isArray(f.value)) f.value = [];
           f.value.push('');
-          dirty = true;
+          changed(f);
           renderFields();
           list.children[i]?.querySelector('.fm-array-item:last-of-type .fm-item')?.focus();
         });
@@ -108,14 +116,14 @@ export default {
     }
 
     function loadFromDocument(text) {
-      const parsed = parseFrontMatter(text);
-      fields = Object.entries(parsed.data).map(([key, value]) => ({ key, value, type: typeOf(value) }));
+      entries = parseFrontMatterEntries(text).entries
+        .map(e => (e.key === undefined ? e : { ...e, type: typeOf(e.value) }));
       dirty = false;
       renderFields();
     }
 
     q('#fm-add').addEventListener('click', () => {
-      fields.push({ key: '', value: '', type: 'string' });
+      entries.push({ key: '', value: '', type: 'string' });
       renderFields();
       q('#fm-fields').lastElementChild?.querySelector('.fm-key')?.focus();
     }, { signal });
@@ -123,7 +131,7 @@ export default {
     q('#fm-apply').addEventListener('click', () => {
       const text = ctx.text();
       const length = frontMatterLength(text);
-      const block = serializeFrontMatter(data()) + '\n';
+      const block = yaml() + '\n';
       dirty = false;
       // Only the block itself is replaced: the body, and the caret in it, stay put.
       ctx.replaceRange(length ? block : block + (text && !text.startsWith('\n') ? '\n' : ''), 0, length);

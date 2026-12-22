@@ -147,10 +147,11 @@ export const store = {
   },
 
   // ── Paste history ──
+  /** Returns whether the entry was kept (history may be off, or the text too large). */
   pushHistory(entry) {
-    if (!this.get('historyEnabled', true)) return;
+    if (!this.get('historyEnabled', true)) return false;
     const markdown = String(entry.markdown ?? '');
-    if (!markdown.trim() || markdown.length > MAX_ENTRY_CHARS) return;
+    if (!markdown.trim() || markdown.length > MAX_ENTRY_CHARS) return false;
     const item = { title: String(entry.title ?? ''), markdown, hash: fnv1a(markdown), ts: Date.now() };
     // The source HTML allows re-converting in another flavor; drop it when it is too big to keep.
     if (typeof entry.html === 'string' && markdown.length + entry.html.length <= MAX_ENTRY_CHARS) item.html = entry.html;
@@ -161,6 +162,7 @@ export const store = {
     _history = history;
     _save('history');
     _notify('history');
+    return true;
   },
 
   getHistory() {

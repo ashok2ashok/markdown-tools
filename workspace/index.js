@@ -160,7 +160,11 @@ export function start({ openAbout }) {
   /** Selects a range in the editor and brings it into view. */
   function select(start, end = start) {
     if (view === 'preview') setView(narrow.matches ? 'editor' : 'split');
-    if (alt) { alt.inst.select?.(start, end); return; }
+    if (alt) {
+      if (alt.inst.select) alt.inst.select(start, end);
+      else toast('This editor cannot jump to a place in the Markdown - use the plain editor or EasyMDE for that.', 'default', 4500);
+      return;
+    }
     output.focus({ preventScroll: true });
     output.setSelectionRange(start, end);
     // A textarea does not scroll to its selection by itself: estimate from the line.
@@ -200,6 +204,7 @@ export function start({ openAbout }) {
     $('document').hidden = false;
     $('doc-actions').hidden = false;
     applyEditorChoice();
+    alt?.inst.refresh?.();
   }
 
   function showLanding() {
@@ -226,19 +231,34 @@ export function start({ openAbout }) {
    * putting the session's own document back on screen.
    */
   function showDocument(md, { html = '', record = true, dirty = false, keep = true, focus = true } = {}) {
-    // Hand-made edits are about to be replaced: keep them reachable.
+    // Hand-made edits are about to be replaced: keep them reachable - in
+    // history, or, when history is off or the text too large for it, behind
+    // an Undo.
     if (keep && session.dirty && session.markdown.trim() && session.markdown !== md) {
-      store.pushHistory({ title: titleOf(session.markdown), markdown: session.markdown });
+      const edited = { markdown: session.markdown, html: session.html, original: session.original };
+      if (!store.pushHistory({ title: titleOf(edited.markdown), markdown: edited.markdown })) {
+        toast('Your edited document was replaced.', 'warn', 10000, {
+          label: 'Undo',
+          onClick: () => {
+            showDocument(edited.markdown, { html: edited.html, dirty: true, record: false, keep: false });
+            session.original = edited.original;
+          },
+        });
+      }
     }
     session.html = html;
     if (keep) session.original = md;
     showApp();
     setValue(md);
+    alt?.inst.refresh?.();
     session.dirty = dirty;
     setMessage('');
     updatePreview();
     updateStatus();
-    updateTools();
+    // A tool panel may hold unsaved edits made against the document that is
+    // leaving: it starts again on the new one rather than write them into it.
+    if (panel) reopenPanel();
+    else updateTools();
     if (!alt) {
       output.scrollTop = 0;
       if (!focus || isTouch()) {
@@ -366,11 +386,13 @@ export function start({ openAbout }) {
       if (md === getText()) return;
       if (session.dirty) {
         const edited = getText();
+        const original = session.original;
         replaceText(md);
         session.dirty = false;
+        session.original = md;
         toast('Converted again from the pasted source - your edits were replaced.', 'warn', 8000, {
           label: 'Undo',
-          onClick: () => { replaceText(edited); session.dirty = true; },
+          onClick: () => { replaceText(edited); session.dirty = true; session.original = original; },
         });
       } else {
         setValue(md);
@@ -458,6 +480,7 @@ export function start({ openAbout }) {
       btn.title = label;
       btn.querySelector('use').setAttribute('href', narrow.matches ? '#icon-swap' : expanded ? '#icon-columns' : '#icon-expand');
     });
+    if (shown !== 'preview') alt?.inst.refresh?.();
   }
 
   document.querySelectorAll('[data-expand]').forEach(btn => {
@@ -542,8 +565,11 @@ export function start({ openAbout }) {
     selection: getSelection,
     select,
     selectLine,
-    scrollPreviewToHeading(index) {
-      previewEl.querySelectorAll('h1,h2,h3,h4,h5,h6')[index]?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    /** The `nth` heading of this level and text - the preview may hold headings the outline leaves out. */
+    scrollPreviewToHeading({ level, text, nth }) {
+      const same = Array.from(previewEl.querySelectorAll('h' + level))
+        .filter(h => !h.closest('blockquote, li') && h.textContent.trim() === text);
+      (same[nth] ?? same[0])?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     },
     convert: async html => { await ensureConverter(); return convertHtml(html); },
     flavor: () => flavor,
@@ -575,6 +601,15 @@ export function start({ openAbout }) {
     $('drawer-handle').hidden = true;
     $('drawer-close').hidden = true;
     markTabs(null);
+  }
+
+  function reopenPanel() {
+    const id = panel.id;
+    panel.ctrl.abort();
+    try { panel.api.destroy?.(); } catch { /* already gone */ }
+    panel = null;
+    updateTools();
+    openPanel(id);
   }
 
   async function openPanel(id) {
@@ -690,8 +725,10 @@ export function start({ openAbout }) {
   async function setEditor(kind, { persist = true } = {}) {
     const choice = EDITORS.find(e => e.id === kind) ?? EDITORS[0];
     if (persist) store.set('editor', choice.id);
-    if (choice.id === editorKind) return;
+    // Counted before the early return: choosing the current editor again must
+    // still call off a different one that is on its way.
     const mine = ++editorJob;
+    if (choice.id === editorKind) return;
     // The text is read from the editor that is leaving, at the moment it leaves:
     // while another editor is in use the textarea's own value is out of date.
     const usePlain = () => {
@@ -701,6 +738,7 @@ export function start({ openAbout }) {
       editorHost.hidden = true;
       output.hidden = false;
       output.value = value;
+      afterChange();
     };
     if (choice.id === 'plain') { usePlain(); return; }
     try {
@@ -716,6 +754,9 @@ export function start({ openAbout }) {
       if (mine !== editorJob) { inst.destroy(); return; }
       alt = { kind: choice.id, inst };
       editorKind = choice.id;
+      // An editor may normalise the text it is given (a WYSIWYG one does):
+      // the preview, the counts and any open panel must see what it now holds.
+      afterChange();
     } catch (err) {
       if (mine !== editorJob) return;
       console.error('[editor] failed to load:', err);
@@ -1001,7 +1042,7 @@ export function start({ openAbout }) {
     if (e.key === 'Escape') {
       if (!optionsPopover.hidden) { setOptionsOpen(false); $('btn-options').focus(); }
       else if (historyOpen) setHistoryOpen(false);
-      else if (panel && !e.target.closest?.('dialog')) closePanel();
+      else if (panel && !e.target.closest?.('dialog, input, textarea, select')) closePanel();
       return;
     }
     const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;

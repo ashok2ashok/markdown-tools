@@ -290,11 +290,12 @@ export function parsePipeTable(text) {
     if (!line.includes('|')) continue;
     const cells = splitTableRow(line);
     if (cells.length && cells.every(c => /^:?-+:?$/.test(c))) {
+      // Only the row under the header is the delimiter: a body row of dashes is data.
       if (rows.length <= 1 && !alignments.length) {
         alignments = cells.map(c =>
           c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : 'left');
+        continue;
       }
-      continue;
     }
     rows.push(cells);
   }
@@ -343,6 +344,13 @@ export const FORMAT_DEFAULTS = {
 /** Applies the chosen clean-ups. Fenced code is never touched. */
 export function formatMarkdown(md, options = {}) {
   const opts = { ...FORMAT_DEFAULTS, ...options };
+  // Front matter is YAML, with its own rules for blank lines and `#`: only the body is formatted.
+  const head = md.slice(0, frontMatterLength(md));
+  if (head) {
+    const body = md.slice(head.length);
+    const formatted = formatMarkdown(body, options);
+    return head + (/^\r?\n/.test(body) && formatted.trim() ? '\n' : '') + formatted;
+  }
   let out = md;
   if (opts.trailing) out = outsideCode(out, trimTrailing);
   if (opts.normalize) out = prettifyMarkdown(out);
@@ -366,8 +374,9 @@ export function formatMarkdown(md, options = {}) {
 export function lintMarkdown(md) {
   const hints = [];
   const headings = new Set();
+  const skip = md.slice(0, frontMatterLength(md)).split('\n').length - 1; // front matter is not Markdown
   mapLines(md, (l, inCode, i) => {
-    if (inCode) return;
+    if (inCode || i < skip) return;
     const heading = l.match(/^(#{1,6})\s+(.+)/);
     if (heading) {
       const text = heading[2].trim();
@@ -415,6 +424,24 @@ export function slugify(text) {
 // ── Extract headings from markdown ──
 const RE_FRONT_MATTER = /^﻿?---\r?\n([\s\S]*?)\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
+/**
+ * The front matter block at the top of a document, or null.
+ *
+ * `---` is also a horizontal rule, so two rules with prose between them look
+ * just like a front matter block. It only is one when what it holds reads as
+ * YAML: it starts at once, has at least one `key:` line, and every other
+ * line is a list item, a comment, or indented under one.
+ */
+function matchFrontMatter(md) {
+  const match = String(md).match(RE_FRONT_MATTER);
+  if (!match) return null;
+  const lines = match[1].split(/\r?\n/);
+  if (!lines[0].trim()) return null;
+  const isKey = l => /^[^\s#:-][^:]*:(\s|$)/.test(l) || /^(["']).+\1\s*:(\s|$)/.test(l);
+  const fits = l => !l.trim() || isKey(l) || /^\s/.test(l) || /^-(\s|$)/.test(l) || l.startsWith('#');
+  return lines.some(isKey) && lines.every(fits) ? match : null;
+}
+
 export function extractHeadings(md) {
   const headings = [];
   const seen = new Map();
@@ -429,7 +456,7 @@ export function extractHeadings(md) {
     seen.set(slug, seen.get(slug) ?? 0);
     headings.push({ level, text, slug, line });
   };
-  const fm = md.match(RE_FRONT_MATTER);
+  const fm = matchFrontMatter(md);
   const body = fm ? md.slice(fm[0].length) : md;
   // `line` is the heading's line in the whole document (0-based), front matter included.
   const firstLine = fm ? fm[0].split('\n').length - 1 : 0;
@@ -484,7 +511,7 @@ export function buildToc(headings, { minDepth = 1, maxDepth = 6, indent = '  ', 
 
 /** Length of the front matter block at the top of `md` (0 when there is none). */
 export function frontMatterLength(md) {
-  return md.match(RE_FRONT_MATTER)?.[0].length ?? 0;
+  return matchFrontMatter(md)?.[0].length ?? 0;
 }
 
 // ── Parse links from markdown ──
@@ -552,7 +579,9 @@ function parseScalar(raw) {
   if (v === '' || v === '~' || v === 'null') return '';
   if (v === 'true') return true;
   if (v === 'false') return false;
-  if (RE_NUMBER.test(v)) return Number(v);
+  // Only when writing the number back gives the same text: 1.0 and
+  // 12345678901234567890 would otherwise come out as 1 and …000.
+  if (RE_NUMBER.test(v) && String(Number(v)) === v) return Number(v);
   return v;
 }
 
@@ -584,11 +613,17 @@ function parseInlineArray(raw) {
 const isIndented = line => /^[ \t]+\S/.test(line);
 const isBlankLine = line => line.trim() === '';
 
-export function parseFrontMatter(content) {
-  const match = content.match(RE_FRONT_MATTER);
-  if (!match) return { data: {}, body: content };
+/**
+ * Front matter as an ordered list of entries, each with the exact source it
+ * came from: `{ key, value, raw }` for a field, `{ raw }` for a comment or
+ * any other line. Keeping `raw` lets an editor write back, untouched, every
+ * field the user did not change.
+ */
+export function parseFrontMatterEntries(content) {
+  const match = matchFrontMatter(content);
+  if (!match) return { entries: [], body: content };
   const body = content.slice(match[0].length);
-  const data = {};
+  const entries = [];
   const lines = match[1].split(/\r?\n/);
   let i = 0;
 
@@ -603,52 +638,62 @@ export function parseFrontMatter(content) {
       block.push(l);
       i++;
     }
-    while (block.length && isBlankLine(block[block.length - 1])) block.pop();
+    while (block.length && isBlankLine(block[block.length - 1])) { block.pop(); i--; }
     return block;
   };
 
+  const unclosed = (val, open, close) => val.startsWith(open) && !stripComment(val).trim().endsWith(close);
+
   while (i < lines.length) {
+    const first = i;
     const line = lines[i];
     const kv = line.match(/^([^\s#:][^:]*?)\s*:(?:\s+(.*))?$/);
-    if (!kv) { i++; continue; }
+    if (!kv) { entries.push({ raw: line }); i++; continue; }
     const key = kv[1].trim().replace(/^(["'])(.*)\1$/, '$2');
     const val = (kv[2] ?? '').trim();
     i++;
+    let value;
 
     const blockScalar = val.match(/^([|>])([+-]?)\d*\s*(?:#.*)?$/);
     if (blockScalar) {
       const block = takeBlock(false);
       const indent = Math.min(...block.filter(l => !isBlankLine(l)).map(l => l.match(/^[ \t]*/)[0].length));
       const text = block.map(l => l.slice(Number.isFinite(indent) ? indent : 0));
-      let value = blockScalar[1] === '|'
+      value = blockScalar[1] === '|'
         ? text.join('\n')
         : text.join('\n').replace(/([^\n])\n(?!\n)/g, '$1 ').replace(/\n\n/g, '\n');
       if (blockScalar[2] !== '-' && value) value += '\n';
-      data[key] = value;
-      continue;
-    }
-
-    if (val === '' || val.startsWith('#')) {
+    } else if (val === '' || val.startsWith('#')) {
       const block = takeBlock(true);
-      if (!block.length) { data[key] = ''; continue; }
-      const content = block.filter(l => !isBlankLine(l) && !/^\s*#/.test(l));
-      const items = content.map(l => l.match(/^\s*-\s+(.*)$|^\s*-$/));
-      const flatList = items.every(Boolean) &&
-        items.every(m => !/^[^"'[{][^:]*:(\s|$)/.test(m[1] ?? '') && !/^[[{|>]/.test(m[1] ?? ''));
-      data[key] = flatList
-        ? items.map(m => parseScalar(m[1] ?? ''))
-        : { __yaml: block.join('\n') };
-      continue;
-    }
-
-    if (val.startsWith('[') && stripComment(val).trim().endsWith(']')) {
-      data[key] = parseInlineArray(stripComment(val).trim());
+      if (!block.length) value = '';
+      else {
+        const content = block.filter(l => !isBlankLine(l) && !/^\s*#/.test(l));
+        const items = content.map(l => l.match(/^\s*-\s+(.*)$|^\s*-$/));
+        const flatList = items.every(Boolean) &&
+          items.every(m => !/^[^"'[{][^:]*:(\s|$)/.test(m[1] ?? '') && !/^[[{|>]/.test(m[1] ?? ''));
+        value = flatList ? items.map(m => parseScalar(m[1] ?? '')) : { __yaml: block.join('\n') };
+      }
+    } else if (unclosed(val, '[', ']') || unclosed(val, '{', '}') ||
+               (/^["']/.test(val) && !new RegExp(`^${val[0]}.*${val[0]}\\s*(#.*)?$`).test(val))) {
+      // A value that runs on over the next lines: kept as written.
+      const block = takeBlock(false);
+      value = { __yaml: [val, ...block].join('\n') };
+    } else if (val.startsWith('[')) {
+      value = parseInlineArray(stripComment(val).trim());
     } else if (val.startsWith('{')) {
-      data[key] = { __yaml: val };
+      value = { __yaml: val };
     } else {
-      data[key] = parseScalar(val);
+      value = parseScalar(val);
     }
+    entries.push({ key, value, raw: lines.slice(first, i).join('\n') });
   }
+  return { entries, body };
+}
+
+export function parseFrontMatter(content) {
+  const { entries, body } = parseFrontMatterEntries(content);
+  const data = {};
+  for (const entry of entries) if (entry.key !== undefined) data[entry.key] = entry.value;
   return { data, body };
 }
 
@@ -673,29 +718,39 @@ function serializeScalar(v) {
 
 const serializeKey = k => (/^[\w.-]+$/.test(k) ? k : quoteString(k));
 
-export function serializeFrontMatter(data) {
-  const lines = ['---'];
-  for (const [k, v] of Object.entries(data)) {
-    const key = serializeKey(k);
-    if (isRawYaml(v)) {
-      lines.push(/^\s/.test(v.__yaml) || v.__yaml.startsWith('-') ? `${key}:\n${v.__yaml}` : `${key}: ${v.__yaml}`);
-    } else if (Array.isArray(v)) {
-      if (!v.length) lines.push(`${key}: []`);
-      else {
-        lines.push(`${key}:`);
-        v.forEach(item => lines.push(`  - ${serializeScalar(item)}`));
-      }
-    } else if (typeof v === 'string' && v.includes('\n') && !/^\s|[ \t]\n|[ \t]$|\r|\n\n$/.test(v)) {
-      // A literal block keeps multi-line text readable.
-      const keep = v.endsWith('\n');
-      const text = keep ? v.slice(0, -1) : v;
-      lines.push(`${key}: |${keep ? '' : '-'}`, ...text.split('\n').map(l => (l ? '  ' + l : '')));
-    } else {
-      lines.push(`${key}: ${serializeScalar(v)}`);
-    }
+/** One field as YAML lines. */
+function serializeField(k, v) {
+  const key = serializeKey(k);
+  if (isRawYaml(v)) {
+    return [/^\s/.test(v.__yaml) || v.__yaml.startsWith('-') ? `${key}:\n${v.__yaml}` : `${key}: ${v.__yaml}`];
   }
-  lines.push('---');
-  return lines.join('\n');
+  if (Array.isArray(v)) {
+    return v.length ? [`${key}:`, ...v.map(item => `  - ${serializeScalar(item)}`)] : [`${key}: []`];
+  }
+  if (typeof v === 'string' && v.includes('\n') && !/^\s|[ \t]\n|[ \t]$|\r|\n\n$/.test(v)) {
+    // A literal block keeps multi-line text readable.
+    const keep = v.endsWith('\n');
+    const text = keep ? v.slice(0, -1) : v;
+    return [`${key}: |${keep ? '' : '-'}`, ...text.split('\n').map(l => (l ? '  ' + l : ''))];
+  }
+  return [`${key}: ${serializeScalar(v)}`];
+}
+
+export function serializeFrontMatter(data) {
+  return ['---', ...Object.entries(data).flatMap(([k, v]) => serializeField(k, v)), '---'].join('\n');
+}
+
+/**
+ * Entries (see parseFrontMatterEntries) → a front matter block. An entry
+ * that still has its `raw` source is written back exactly as it was; one
+ * without (new, or edited) is serialized from its value.
+ */
+export function serializeFrontMatterEntries(entries) {
+  const lines = entries.flatMap(e => {
+    if (e.raw !== undefined) return [e.raw];
+    return e.key?.trim() ? serializeField(e.key.trim(), e.value) : [];
+  });
+  return ['---', ...lines, '---'].join('\n');
 }
 
 // ── Myers diff (line-level) ──

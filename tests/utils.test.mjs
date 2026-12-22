@@ -7,6 +7,7 @@ import {
   sanitizeUrl, urlScheme, escapeHtml, compressToURL, decompressFromURL,
   rowsToMarkdown, parsePipeTable, transformOutsideCode, csvCell, decodeText,
   findPipeTables, formatMarkdown, lintMarkdown, buildToc, offsetOfLine, frontMatterLength,
+  parseFrontMatterEntries, serializeFrontMatterEntries,
 } from '../shared/utils.js';
 
 // ── Punctuation ──
@@ -371,4 +372,49 @@ test('lintMarkdown reports style hints outside code', () => {
   assert.deepEqual(lintMarkdown(md).map(h => [h.line, h.msg.split(/[:\s-]/)[0]]), [
     [2, 'Heading'], [3, 'Duplicate'], [4, 'Bare'], [4, 'Trailing'],
   ]);
+});
+
+// ── Regressions found in review of the one-screen workspace ──
+
+test('two horizontal rules with prose between them are not front matter', () => {
+  const md = '---\n\n# Intro\n\nImportant first section\n\n---\n\n## Rest\n\nmore';
+  assert.equal(frontMatterLength(md), 0);
+  assert.deepEqual(parseFrontMatter(md), { data: {}, body: md });
+  assert.deepEqual(extractHeadings(md).map(h => h.text), ['Intro', 'Rest']);
+  assert.equal(frontMatterLength('---\nJust a sentence here.\n---\nbody'), 0);
+  assert.equal(frontMatterLength('---\ntitle: x\nSome prose line\n---\nbody'), 0);
+  // …while real front matter in its usual shapes still is.
+  for (const fm of ['title: x', '# note\ntitle: x\ntags:\n- a\n  - b\n\nnested:\n  k: v', '"quoted key": 1', 'a:\n  b']) {
+    assert.ok(frontMatterLength(`---\n${fm}\n---\nbody`) > 0, fm);
+  }
+});
+
+test('front matter entries keep their source, so untouched fields are written back untouched', () => {
+  const block = '# site settings\ntitle: Old\nversion: 1.0\nbuild: 12345678901234567890\ndraft: null\ntags: [a,\n  b]\n\ntitle: again';
+  const src = `---\n${block}\n---\n\nBody\n`;
+  const { entries, body } = parseFrontMatterEntries(src);
+  assert.equal(body, '\nBody\n');
+  assert.equal(serializeFrontMatterEntries(entries), `---\n${block}\n---`);
+  assert.deepEqual(entries.filter(e => e.key).map(e => e.key), ['title', 'version', 'build', 'draft', 'tags', 'title']);
+  // Numbers that would not survive a round trip stay text.
+  assert.equal(entries.find(e => e.key === 'version').value, '1.0');
+  assert.equal(entries.find(e => e.key === 'build').value, '12345678901234567890');
+  // Editing one field rewrites that field only.
+  const edited = entries.map(e => (e.key === 'title' && e.value === 'Old' ? { key: 'title', value: 'New' } : e));
+  assert.equal(serializeFrontMatterEntries(edited), `---\n${block.replace('title: Old', 'title: New')}\n---`);
+  // A new field without a name is left out; a named one is serialized.
+  assert.equal(serializeFrontMatterEntries([{ key: '', value: 'x' }, { key: 'n', value: 3 }]), '---\nn: 3\n---');
+});
+
+test('parsePipeTable keeps a body row of dashes', () => {
+  const { rows, alignments } = parsePipeTable('| metric | value |\n| --- | --: |\n| - | - |\n| speed | 5 |');
+  assert.deepEqual(rows, [['metric', 'value'], ['-', '-'], ['speed', '5']]);
+  assert.deepEqual(alignments, ['left', 'right']);
+  assert.deepEqual(parsePipeTable(rowsToMarkdown(rows, alignments)).rows, rows);
+});
+
+test('formatMarkdown and lintMarkdown leave front matter alone', () => {
+  const md = '---\n# comment\ndesc: |\n  a\n\n\n  b   \n---\n\n\n# T\ntext   \n';
+  assert.equal(formatMarkdown(md), '---\n# comment\ndesc: |\n  a\n\n\n  b   \n---\n\n# T\n\ntext\n');
+  assert.deepEqual(lintMarkdown(md).map(h => h.line), [12]);
 });

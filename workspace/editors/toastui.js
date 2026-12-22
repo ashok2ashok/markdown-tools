@@ -25,6 +25,7 @@ export default {
       height: '100%',
       initialValue: value || '',
       usageStatistics: false, // no analytics ping
+      frontMatter: true,      // keep a YAML block as it is instead of reading it as Markdown
       hideModeSwitch: false,
       theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
     });

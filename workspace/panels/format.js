@@ -71,8 +71,11 @@ export default {
     }, { signal }));
 
     q('#fmt-apply').addEventListener('click', () => {
-      if (formatted === text) return;
-      ctx.replaceAll(formatted);
+      // From the text as it is this instant, not as of the last refresh.
+      const now = ctx.text();
+      const result = formatMarkdown(now, options());
+      if (result === now) return;
+      ctx.replaceAll(result);
       ctx.toast('Formatted - undo with ' + (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z'));
     }, { signal });
 

@@ -82,7 +82,9 @@ export default {
     }
 
     q('#cmp-source').addEventListener('change', render, { signal });
-    q('#cmp-other').addEventListener('input', debounce(render, 250), { signal });
+    const renderSoon = debounce(render, 250);
+    signal.addEventListener('abort', () => renderSoon.cancel());
+    q('#cmp-other').addEventListener('input', renderSoon, { signal });
     host.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => {
       mode = btn.dataset.mode;
       store.set('diffMode', mode);
