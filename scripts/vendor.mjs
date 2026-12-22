@@ -136,8 +136,6 @@ async function generate() {
     ['font-awesome.min.css', buildFontAwesomeCss()],
     ['fonts/fontawesome-webfont.woff2', read('font-awesome/fonts/fontawesome-webfont.woff2')],
     ['fonts/fontawesome-webfont.woff', read('font-awesome/fonts/fontawesome-webfont.woff')],
-    ['bootstrap-reboot.min.css', text('bootstrap/dist/css/bootstrap-reboot.min.css')],
-    ['bootstrap-utilities.min.css', text('bootstrap/dist/css/bootstrap-utilities.min.css')],
     ['github-markdown.css', buildMarkdownCss()],
     ['toastui-editor.js', await buildToastUi()],
     ['toastui-editor.css', text('@toast-ui/editor/dist/toastui-editor.css')],
@@ -146,7 +144,7 @@ async function generate() {
   const versions = {};
   for (const name of [
     'turndown', 'marked', 'dompurify', 'easymde', '@toast-ui/editor',
-    'font-awesome', 'bootstrap', 'github-markdown-css',
+    'font-awesome', 'github-markdown-css',
   ]) versions[name] = pkgVersion(name);
   files.set('VERSIONS.json', JSON.stringify(versions, null, 2) + '\n');
   return files;

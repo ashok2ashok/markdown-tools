@@ -126,8 +126,7 @@ jobs:
           mkdir dist
           cp index.html app.js sw.js styles.css favicon.ico \
              background.svg background-dark.svg dist/
-          cp -r shared tools vendor dist/
-          # tools/editor includes adapters/ subdir - cp -r handles it
+          cp -r shared workspace vendor dist/
 
       # ── 7. Upload Pages artifact ───────────────────────────────────────
       - name: Upload Pages artifact

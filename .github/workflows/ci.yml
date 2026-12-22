@@ -32,7 +32,7 @@ jobs:
 
       - name: Syntax check
         run: |
-          find app.js sw.js shared tools scripts tests extensions/src extensions/build.js \
+          find app.js sw.js shared workspace scripts tests extensions/src extensions/build.js \
             \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
 
       - name: Unit tests

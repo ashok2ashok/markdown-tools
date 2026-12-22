@@ -301,6 +301,88 @@ export function parsePipeTable(text) {
   return { rows, alignments };
 }
 
+/**
+ * Finds the pipe tables of a document: `{ start, end, text }` per table, as
+ * character offsets. A table is a header row directly followed by a
+ * delimiter row, plus the rows after it. Code blocks are skipped.
+ */
+export function findPipeTables(md) {
+  const lines = [];
+  let offset = 0;
+  mapLines(md, (line, inCode) => {
+    lines.push({ line, inCode, start: offset });
+    offset += line.length + 1;
+  });
+  const isRow = l => l && !l.inCode && l.line.includes('|') && l.line.trim() !== '';
+  const isDelimiter = l => isRow(l) && splitTableRow(l.line).every(c => /^:?-+:?$/.test(c));
+  const tables = [];
+  for (let i = 0; i + 1 < lines.length; i++) {
+    if (!isRow(lines[i]) || isDelimiter(lines[i]) || !isDelimiter(lines[i + 1])) continue;
+    let last = i + 1;
+    while (isRow(lines[last + 1])) last++;
+    const start = lines[i].start;
+    const end = lines[last].start + lines[last].line.length;
+    tables.push({ start, end, text: md.slice(start, end) });
+    i = last;
+  }
+  return tables;
+}
+
+// ── Formatter ──
+// Two trailing spaces are a hard line break, not stray whitespace.
+const trimTrailing = line => {
+  const trimmed = line.trimEnd();
+  return trimmed && line.length - trimmed.length === 2 && line.endsWith('  ') ? line : trimmed;
+};
+const outsideCode = (md, fn) => mapLines(md, (line, inCode) => (inCode ? line : fn(line))).join('\n');
+
+export const FORMAT_DEFAULTS = {
+  normalize: true, blanks: true, trailing: true, listMarkers: false, ascii: false, finalNewline: true,
+};
+
+/** Applies the chosen clean-ups. Fenced code is never touched. */
+export function formatMarkdown(md, options = {}) {
+  const opts = { ...FORMAT_DEFAULTS, ...options };
+  let out = md;
+  if (opts.trailing) out = outsideCode(out, trimTrailing);
+  if (opts.normalize) out = prettifyMarkdown(out);
+  if (opts.blanks) {
+    const kept = [];
+    let prevBlank = false;
+    mapLines(out, (line, inCode) => {
+      const blank = !inCode && line.trim() === '';
+      if (!(blank && prevBlank)) kept.push(line);
+      prevBlank = blank;
+    });
+    out = kept.join('\n');
+  }
+  if (opts.listMarkers) out = outsideCode(out, line => line.replace(/^(\s*)[*+](\s)/, '$1-$2'));
+  if (opts.ascii) out = smartTypography(out);
+  if (opts.finalNewline && out && !out.endsWith('\n')) out += '\n';
+  return out;
+}
+
+/** Style hints: `{ line (1-based), msg }`. Fenced code is skipped. */
+export function lintMarkdown(md) {
+  const hints = [];
+  const headings = new Set();
+  mapLines(md, (l, inCode, i) => {
+    if (inCode) return;
+    const heading = l.match(/^(#{1,6})\s+(.+)/);
+    if (heading) {
+      const text = heading[2].trim();
+      if (headings.has(text)) hints.push({ line: i + 1, msg: `Duplicate heading: "${text}"` });
+      headings.add(text);
+    }
+    if (/https?:\/\/[^\s)>]+/.test(l) && !/\]\(<?https?:|<https?:|^ {0,3}\[[^\]]+\]:/.test(l) && !/^(?: {4}|\t)/.test(l)) {
+      hints.push({ line: i + 1, msg: 'Bare URL - wrap it in <…> or [text](url)' });
+    }
+    if (trimTrailing(l) !== l) hints.push({ line: i + 1, msg: 'Trailing whitespace' });
+    if (/^#{1,6}[^#\s]/.test(l)) hints.push({ line: i + 1, msg: 'Heading needs a space after #' });
+  });
+  return hints;
+}
+
 // ── Inline Markdown → plain text (for heading text and slugs) ──
 export function stripInlineMarkdown(s) {
   // Park backslash escapes so an escaped `\*` is not read as emphasis.
@@ -345,24 +427,64 @@ export function extractHeadings(md) {
     while (seen.has(slug)) slug = base + '-' + ++n;
     seen.set(base, n);
     seen.set(slug, seen.get(slug) ?? 0);
-    headings.push({ level, text, slug });
+    headings.push({ level, text, slug, line });
   };
   const fm = md.match(RE_FRONT_MATTER);
   const body = fm ? md.slice(fm[0].length) : md;
+  // `line` is the heading's line in the whole document (0-based), front matter included.
+  const firstLine = fm ? fm[0].split('\n').length - 1 : 0;
+  let line = 0;
   let prev = '';
-  mapLines(body.replace(/\r\n?/g, '\n'), (line, inCode) => {
+  mapLines(body.replace(/\r\n?/g, '\n'), (text, inCode, index) => {
+    line = firstLine + index;
     if (inCode) { prev = ''; return; }
-    const atx = line.match(/^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/);
+    const atx = text.match(/^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/);
     if (atx) { add(atx[1].length, atx[2]); prev = ''; return; }
-    const setext = line.match(/^ {0,3}(=+|-+)[ \t]*$/);
+    const setext = text.match(/^ {0,3}(=+|-+)[ \t]*$/);
     if (setext && prev.trim() && !/^\s*([>|#]|[-*+] |\d+[.)] )/.test(prev)) {
+      line -= 1; // the heading is the line above its underline
       add(setext[1][0] === '=' ? 1 : 2, prev.trim());
       prev = '';
       return;
     }
-    prev = line;
+    prev = text;
   });
   return headings;
+}
+
+/** Character offset at which line `line` (0-based) starts. */
+export function offsetOfLine(text, line) {
+  let offset = 0;
+  for (let i = 0; i < line; i++) {
+    const next = text.indexOf('\n', offset);
+    if (next === -1) return text.length;
+    offset = next + 1;
+  }
+  return offset;
+}
+
+/** Headings → a nested Markdown list. */
+export function buildToc(headings, { minDepth = 1, maxDepth = 6, indent = '  ', links = true, numbered = false } = {}) {
+  const shown = headings.filter(h => h.level >= minDepth && h.level <= maxDepth);
+  if (!shown.length) return '';
+  const top = Math.min(...shown.map(h => h.level));
+  const counters = {};
+  return shown.map(h => {
+    let marker = '- ';
+    if (numbered) {
+      counters[h.level] = (counters[h.level] || 0) + 1;
+      for (const k of Object.keys(counters)) if (+k > h.level) delete counters[k];
+      marker = counters[h.level] + '. ';
+    }
+    // Heading text is plain text here: brackets must not end the link early.
+    const label = h.text.replace(/([\\[\]])/g, '\\$1');
+    return indent.repeat(h.level - top) + marker + (links ? `[${label}](#${h.slug})` : label);
+  }).join('\n');
+}
+
+/** Length of the front matter block at the top of `md` (0 when there is none). */
+export function frontMatterLength(md) {
+  return md.match(RE_FRONT_MATTER)?.[0].length ?? 0;
 }
 
 // ── Parse links from markdown ──
@@ -397,7 +519,8 @@ export function extractLinks(md) {
   collect(RE_REF_LINK, m => ({ text: m[1], url: m[2], type: 'reference', raw: m[0] }));
   collect(RE_AUTOLINK, m => ({ text: '', url: m[1], type: 'inline', raw: m[0] }));
   collect(RE_BARE_URL, m => ({ text: '', url: m[0], type: 'inline', raw: m[0] }));
-  return found.sort((a, b) => a.offset - b.offset).map(({ offset, ...link }) => link);
+  // `offset` is where the link's source (`raw`) starts in the document.
+  return found.sort((a, b) => a.offset - b.offset);
 }
 
 // ── YAML front matter (the flat subset static-site front matter uses) ──

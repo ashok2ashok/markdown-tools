@@ -6,7 +6,7 @@
 // that could shadow the app's own, and only syntax-highlighting class names.
 // Callers must `await loadPreviewDeps()` (shared/deps.js) first.
 
-import { slugify, urlScheme } from './utils.js';
+import { frontMatterLength, isRawYaml, parseFrontMatter, slugify, urlScheme } from './utils.js';
 
 const PURIFY_CONFIG = {
   USE_PROFILES: { html: true }, // HTML only: no SVG, no MathML
@@ -89,16 +89,41 @@ export function sanitizeHtml(html) {
   return holder.innerHTML;
 }
 
+// YAML front matter is metadata, not Markdown: marked would render it as a
+// rule and a run-on paragraph. It is left out of the HTML and shown, as
+// GitHub does, as a small table above the document.
+const bodyOf = md => md.slice(frontMatterLength(md));
+
+function frontMatterTable(md) {
+  const entries = Object.entries(parseFrontMatter(md).data);
+  if (!entries.length) return null;
+  const table = document.createElement('table');
+  table.className = 'front-matter';
+  const show = v => (isRawYaml(v) ? v.__yaml.trim() : Array.isArray(v) ? v.join(', ') : String(v));
+  const row = (tag, values) => {
+    const tr = document.createElement('tr');
+    tr.append(...values.map(v => Object.assign(document.createElement(tag), { textContent: v })));
+    return tr;
+  };
+  // Built with textContent: keys and values are document text.
+  table.createTHead().append(row('th', entries.map(([key]) => key)));
+  table.createTBody().append(row('td', entries.map(([, value]) => show(value))));
+  return table;
+}
+
 /** Markdown → HTML exactly as marked writes it. Unsanitized: for display as source text only. */
 export function markdownToHtml(md) {
   configure();
-  return window.marked.parse(md);
+  return window.marked.parse(bodyOf(md));
 }
 
 /** Markdown → sanitized DocumentFragment. */
 export function renderMarkdown(md) {
   configure();
-  return sanitizeToFragment(window.marked.parse(md));
+  const fragment = sanitizeToFragment(window.marked.parse(bodyOf(md)));
+  const meta = frontMatterLength(md) ? frontMatterTable(md) : null;
+  if (meta) fragment.prepend(meta);
+  return fragment;
 }
 
 /** Renders Markdown into `target`, keeping the scroll position of `scroller`. */

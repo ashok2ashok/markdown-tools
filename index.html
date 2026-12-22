@@ -7,9 +7,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none';">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#12141a" media="(prefers-color-scheme: dark)">
   <title>Markdown Tools - paste rich text, get clean Markdown</title>
-  <meta name="description" content="Free rich text and HTML to Markdown converter. Paste from Google Docs, Word or any web page and copy clean GFM, CommonMark or Pandoc Markdown. Plus editor, tables, TOC, diff and more. Runs entirely in your browser.">
+  <meta name="description" content="Free rich text and HTML to Markdown converter. Paste from Google Docs, Word or any web page and copy clean GFM, CommonMark or Pandoc Markdown. Outline, tables, links, front matter, formatting and diff on the same screen. Runs entirely in your browser.">
   <link rel="canonical" href="https://ashok2ashok.github.io/markdown-tools/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Markdown Tools">
@@ -18,52 +19,22 @@
   <meta property="og:url" content="https://ashok2ashok.github.io/markdown-tools/">
   <meta name="twitter:card" content="summary">
   <link rel="icon" href="favicon.ico" type="image/x-icon">
-  <link rel="stylesheet" href="vendor/bootstrap-reboot.min.css">
-  <link rel="stylesheet" href="vendor/bootstrap-utilities.min.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="modulepreload" href="shared/store.js">
   <link rel="modulepreload" href="shared/utils.js">
   <link rel="modulepreload" href="shared/deps.js">
   <link rel="modulepreload" href="shared/html-to-md.js">
   <link rel="modulepreload" href="shared/markdown.js">
-  <link rel="modulepreload" href="shared/print.js">
-  <link rel="modulepreload" href="tools/paste/index.js">
+  <link rel="modulepreload" href="workspace/index.js">
 </head>
 <body>
 
-<a href="#toolRoot" class="skip-link">Skip to main content</a>
+<a href="#workspace" class="skip-link">Skip to the document</a>
 
 <!-- SVG sprite -->
-<svg xmlns="http://www.w3.org/2000/svg" style="display:none;position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
   <symbol id="icon-paste" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
     <rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11v6m-3-3 3 3 3-3"/>
-  </symbol>
-  <symbol id="icon-tables" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
-  </symbol>
-  <symbol id="icon-toc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M3 6h18M3 12h12M3 18h8"/>
-  </symbol>
-  <symbol id="icon-convert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/>
-  </symbol>
-  <symbol id="icon-format" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2 18.94V22h3.06ZM14 6l4 4"/>
-  </symbol>
-  <symbol id="icon-frontmatter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8M8 17h5M8 9h1"/>
-  </symbol>
-  <symbol id="icon-diff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 3v18"/><path d="M5 8H3m2 4H2m3 4H3"/><path d="M19 8h2m-2 4h2m-2 4h2"/><path d="M7 6 4 9l3 3M17 6l3 3-3 3"/>
-  </symbol>
-  <symbol id="icon-links" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-  </symbol>
-  <symbol id="icon-chevrons-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>
-  </symbol>
-  <symbol id="icon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/>
   </symbol>
   <symbol id="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
@@ -71,8 +42,8 @@
   <symbol id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
   </symbol>
-  <symbol id="icon-github" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
+  <symbol id="icon-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01"/>
   </symbol>
   <symbol id="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
     <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
@@ -84,132 +55,252 @@
     <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
   </symbol>
   <symbol id="icon-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/>
-  </symbol>
-  <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-  </symbol>
-  <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <polyline points="20 6 9 17 4 12"/>
-  </symbol>
-  <symbol id="icon-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-  </symbol>
-  <symbol id="icon-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
-  </symbol>
-  <symbol id="icon-extensions" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M20.5 11H19V7a2 2 0 0 0-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4a2 2 0 0 0-2 2v4h1.5a2.5 2.5 0 0 1 0 5H2v4a2 2 0 0 0 2 2h4v-1.5a2.5 2.5 0 0 1 5 0V21h4a2 2 0 0 0 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z"/>
+    <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.95"/><path d="M12 7v5l3 2"/>
   </symbol>
   <symbol id="icon-print" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
     <polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
   </symbol>
-  <symbol id="icon-editor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+  <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+  </symbol>
+  <symbol id="icon-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+  </symbol>
+  <symbol id="icon-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+  </symbol>
+  <symbol id="icon-columns" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/>
+  </symbol>
+  <symbol id="icon-swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 7h13m0 0-4-4m4 4-4 4M17 17H4m0 0 4 4m-4-4 4-4"/>
+  </symbol>
+  <symbol id="icon-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m6 9 6 6 6-6"/>
+  </symbol>
+  <symbol id="icon-github" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
   </symbol>
 </svg>
 
-<div class="app-layout" id="appLayout">
+<header class="topbar">
+  <a href="./" class="brand" id="brand" title="Start over">
+    <span class="brand-mark" aria-hidden="true">md</span>
+    <span class="brand-name">Markdown Tools</span>
+  </a>
 
-  <!-- Sidebar -->
-  <aside class="sidebar" id="sidebar" aria-label="Tools">
-    <div class="sidebar-header">
-      <a href="#paste" class="brand-link" aria-label="Markdown Tools home">
-        <div class="brand-logo">md</div>
-        <span class="brand-name">Markdown Tools</span>
-      </a>
-      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Collapse sidebar" title="Toggle sidebar">
-        <svg class="icon" width="18" height="18"><use href="#icon-chevrons-left"/></svg>
-      </button>
+  <!-- Shown once there is a document -->
+  <div class="doc-actions" id="doc-actions" hidden>
+    <button class="icon-btn" type="button" id="btn-history" aria-label="History" aria-expanded="false" aria-controls="history-panel">
+      <svg class="icon"><use href="#icon-history"/></svg>
+    </button>
+    <button class="icon-btn" type="button" id="btn-share" aria-label="Copy a link that contains this document" title="Copy a link that contains this document">
+      <svg class="icon"><use href="#icon-share"/></svg>
+    </button>
+    <button class="icon-btn" type="button" id="btn-download" aria-label="Download as a .md file">
+      <svg class="icon"><use href="#icon-download"/></svg>
+    </button>
+    <button class="icon-btn" type="button" id="btn-print" aria-label="Print or save as PDF" title="Print or save as PDF">
+      <svg class="icon"><use href="#icon-print"/></svg>
+    </button>
+    <button class="icon-btn" type="button" id="btn-clear" aria-label="Clear and start over" title="Clear and start over">
+      <svg class="icon"><use href="#icon-trash"/></svg>
+    </button>
+    <button class="btn btn-primary" type="button" id="btn-copy">
+      <svg class="icon"><use href="#icon-copy"/></svg><span class="btn-label">Copy</span>
+    </button>
+  </div>
+
+  <div class="global-actions">
+    <button class="icon-btn" type="button" id="btn-about" aria-label="About, shortcuts and browser extension" title="About, shortcuts and browser extension">
+      <svg class="icon"><use href="#icon-info"/></svg>
+    </button>
+    <button class="icon-btn" type="button" id="themeToggle" aria-label="Dark theme" aria-pressed="false" title="Switch theme">
+      <svg class="icon"><use href="#icon-moon" id="themeIcon"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="workspace" id="workspace" tabindex="-1">
+  <div class="drop-overlay" id="drag-overlay">Drop to convert</div>
+
+  <!-- ── Start: nothing but the paste ── -->
+  <section class="landing" id="landing">
+    <div class="hero">
+      <h1 class="hero-title"><span class="md-mark" aria-hidden="true"># </span>Paste rich text.<br>Get Markdown.</h1>
+      <p class="hero-lede">Copy from a web page, Google Docs, Word, a spreadsheet or a chat, then paste anywhere on this page.</p>
+
+      <div class="keys for-keyboard" aria-label="Press Control V, or Command V on a Mac">
+        <kbd class="key" id="key-mod">Ctrl</kbd><span class="key-plus" aria-hidden="true">+</span><kbd class="key key-hot">V</kbd>
+      </div>
+      <div class="paste-area for-touch" id="paste-area" contenteditable="true" inputmode="none" role="textbox"
+           aria-label="Paste area. Tap and hold, then choose Paste." spellcheck="false" autocapitalize="off"></div>
+
+      <div class="hero-actions">
+        <button class="btn btn-primary btn-lg" type="button" id="btn-clipboard">
+          <svg class="icon"><use href="#icon-paste"/></svg>Paste from clipboard
+        </button>
+        <button class="btn btn-quiet" type="button" id="btn-resume" hidden></button>
+      </div>
+
+      <p class="landing-msg" id="landing-msg" role="status"></p>
+      <p class="paste-warning" id="paste-warning" role="alert" hidden></p>
+
+      <p class="hero-more">
+        <button class="link-btn" type="button" id="btn-blank">Start with a blank document</button>
+        <button class="link-btn" type="button" id="btn-landing-history" hidden>History</button>
+        <span>or drop an .html, .md or .txt file</span>
+      </p>
+      <p class="hero-note">Converted in your browser. Nothing is uploaded.</p>
+    </div>
+  </section>
+
+  <!-- ── The document: Markdown, its preview, and one strip of tools ── -->
+  <section class="document" id="document" hidden>
+    <div class="panes view-split" id="panes">
+      <section class="pane pane-editor" aria-label="Markdown">
+        <header class="pane-head">
+          <span class="pane-title">Markdown</span>
+          <button class="chip-btn" type="button" id="btn-options" aria-haspopup="dialog" aria-expanded="false" aria-controls="options-popover" title="Flavor, punctuation and editor">
+            <span id="options-label">GitHub (GFM)</span><svg class="icon icon-sm"><use href="#icon-chevron"/></svg>
+          </button>
+          <span class="spacer"></span>
+          <button class="icon-btn icon-btn-sm" type="button" data-expand="editor" aria-label="Expand the Markdown editor">
+            <svg class="icon"><use href="#icon-expand"/></svg>
+          </button>
+        </header>
+        <div class="pane-body">
+          <textarea class="code-editor" id="md-output" spellcheck="false" autocapitalize="off" autocomplete="off"
+                    aria-label="Markdown" placeholder="Paste here, or start writing Markdown…"></textarea>
+          <div class="editor-host" id="editor-host" hidden></div>
+        </div>
+      </section>
+
+      <div class="split-handle" id="pane-handle" role="separator" aria-orientation="vertical" tabindex="0"
+           aria-label="Resize the editor and preview - use the arrow keys" title="Drag to resize"></div>
+
+      <section class="pane pane-preview" aria-label="Preview">
+        <header class="pane-head">
+          <span class="pane-title">Preview</span>
+          <span class="spacer"></span>
+          <button class="icon-btn icon-btn-sm zoom-btn" type="button" id="btn-zoom-out" aria-label="Smaller preview text" title="Smaller text">A−</button>
+          <span class="zoom-label" id="preview-zoom-label" aria-live="polite">100%</span>
+          <button class="icon-btn icon-btn-sm zoom-btn zoom-btn-lg" type="button" id="btn-zoom-in" aria-label="Larger preview text" title="Larger text">A+</button>
+          <button class="icon-btn icon-btn-sm" type="button" data-expand="preview" aria-label="Expand the preview">
+            <svg class="icon"><use href="#icon-expand"/></svg>
+          </button>
+        </header>
+        <div class="pane-body scrollable" id="preview-scroller">
+          <article class="markdown-body" id="md-preview" aria-label="Rendered preview"></article>
+        </div>
+      </section>
+
+      <!-- Flavor, punctuation, editor: one quiet control -->
+      <div class="popover" id="options-popover" role="dialog" aria-label="Markdown options" hidden>
+        <fieldset class="option-group">
+          <legend>Markdown flavor</legend>
+          <div id="flavor-options" class="option-list"></div>
+        </fieldset>
+        <label class="option-check" title="Write “quotes”, dashes and … as &quot;, --, --- and ..., and no-break spaces as ordinary spaces">
+          <input type="checkbox" id="opt-ascii"> <span>ASCII punctuation<small>Curly quotes, dashes and … in plain characters</small></span>
+        </label>
+        <fieldset class="option-group">
+          <legend>Editor</legend>
+          <div id="editor-options" class="option-list"></div>
+        </fieldset>
+      </div>
+
     </div>
 
-    <nav class="sidebar-nav" aria-label="Tool navigation">
-      <div class="nav-section">
-        <a href="#paste" class="nav-item nav-item--primary" data-tool="paste" data-tip="Paste to Markdown">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-paste"/></svg>
-          <span class="nav-label">Paste to Markdown</span>
-        </a>
-      </div>
+    <!-- The tools open here, above their strip: same screen, same document -->
+    <div class="split-handle split-handle-v" id="drawer-handle" role="separator" aria-orientation="horizontal" tabindex="0"
+         aria-label="Resize the tool panel - use the arrow keys" title="Drag to resize" hidden></div>
+    <section class="drawer" id="drawer" hidden>
+      <div class="drawer-body" id="drawer-body" role="tabpanel"></div>
+    </section>
 
-      <div class="nav-section">
-        <div class="nav-section-label">Write</div>
-        <a href="#editor" class="nav-item" data-tool="editor" data-tip="Editor">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-editor"/></svg>
-          <span class="nav-label">Editor</span>
-        </a>
+    <footer class="toolstrip">
+      <div class="tool-tabs" id="tool-tabs" role="tablist" aria-label="Tools for this document">
+        <button class="tool-tab" type="button" role="tab" aria-selected="false" data-panel="outline" title="Headings and table of contents">Outline<span class="count" data-count="outline"></span></button>
+        <button class="tool-tab" type="button" role="tab" aria-selected="false" data-panel="links" title="Every link and image in the document">Links<span class="count" data-count="links"></span></button>
+        <button class="tool-tab" type="button" role="tab" aria-selected="false" data-panel="table" title="Edit a table as a grid">Table<span class="count" data-count="table"></span></button>
+        <button class="tool-tab" type="button" role="tab" aria-selected="false" data-panel="frontmatter" title="YAML front matter fields">Front matter<span class="count" data-count="frontmatter"></span></button>
+        <button class="tool-tab" type="button" role="tab" aria-selected="false" data-panel="format" title="Tidy the Markdown and see style hints">Format<span class="count" data-count="format"></span></button>
+        <button class="tool-tab" type="button" role="tab" aria-selected="false" data-panel="compare" title="See what changed against another version">Compare</button>
+        <button class="tool-tab" type="button" role="tab" aria-selected="false" data-panel="html" title="The document as HTML, and HTML back to Markdown">HTML</button>
       </div>
-
-      <div class="nav-section">
-        <div class="nav-section-label">Convert</div>
-        <a href="#convert" class="nav-item" data-tool="convert" data-tip="MD ↔ HTML">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-convert"/></svg>
-          <span class="nav-label">MD ↔ HTML</span>
-        </a>
-        <a href="#tables" class="nav-item" data-tool="tables" data-tip="Table Editor">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-tables"/></svg>
-          <span class="nav-label">Table Editor</span>
-        </a>
+      <div class="stats" role="status">
+        <span id="status-words">0 words</span>
+        <span id="status-chars">0 characters</span>
+        <span id="status-lines">0 lines</span>
       </div>
-
-      <div class="nav-section">
-        <div class="nav-section-label">Analyze</div>
-        <a href="#toc" class="nav-item" data-tool="toc" data-tip="TOC Generator">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-toc"/></svg>
-          <span class="nav-label">TOC Generator</span>
-        </a>
-        <a href="#links" class="nav-item" data-tool="links" data-tip="Link Auditor">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-links"/></svg>
-          <span class="nav-label">Link Auditor</span>
-        </a>
-        <a href="#diff" class="nav-item" data-tool="diff" data-tip="Diff">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-diff"/></svg>
-          <span class="nav-label">Diff</span>
-        </a>
-      </div>
-
-      <div class="nav-section">
-        <div class="nav-section-label">Edit</div>
-        <a href="#format" class="nav-item" data-tool="format" data-tip="Formatter">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-format"/></svg>
-          <span class="nav-label">Formatter</span>
-        </a>
-        <a href="#frontmatter" class="nav-item" data-tool="frontmatter" data-tip="Front Matter">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-frontmatter"/></svg>
-          <span class="nav-label">Front Matter</span>
-        </a>
-      </div>
-
-      <div class="nav-section">
-        <a href="#plugins" class="nav-item" data-tool="plugins" data-tip="Browser Extensions">
-          <svg class="nav-icon" width="18" height="18"><use href="#icon-extensions"/></svg>
-          <span class="nav-label">Browser Extensions</span>
-        </a>
-      </div>
-    </nav>
-
-    <div class="sidebar-footer">
-      <button type="button" class="icon-btn" id="themeToggle" aria-label="Toggle theme" title="Toggle theme" aria-pressed="false">
-        <svg class="icon" width="18" height="18"><use href="#icon-sun" id="themeIcon"/></svg>
+      <button class="icon-btn icon-btn-sm" type="button" id="drawer-close" aria-label="Close the tool panel" hidden>
+        <svg class="icon"><use href="#icon-x"/></svg>
       </button>
-      <a class="icon-btn" href="https://github.com/ashok2ashok/markdown-tools" target="_blank" rel="noopener noreferrer" title="View on GitHub" aria-label="GitHub">
-        <svg class="icon" width="18" height="18"><use href="#icon-github"/></svg>
-      </a>
+    </footer>
+  </section>
+
+  <!-- Paste history: reachable from the start screen and from a document -->
+  <aside class="history-panel" id="history-panel" aria-label="Paste history">
+    <div class="history-header">
+      <span>History</span>
+      <span class="spacer"></span>
+      <button class="btn btn-quiet btn-sm" type="button" id="btn-history-clear">Clear</button>
+      <button class="icon-btn icon-btn-sm" type="button" id="btn-history-close" aria-label="Close history">
+        <svg class="icon"><use href="#icon-x"/></svg>
+      </button>
     </div>
+    <div class="history-list" id="history-list"></div>
+    <label class="option-check history-footer" title="Pastes are kept in this browser's storage only">
+      <input type="checkbox" id="opt-history"> <span>Keep history in this browser</span>
+    </label>
   </aside>
+</main>
 
-  <!-- Mobile overlay -->
-  <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
+<dialog class="dialog" id="about-dialog" aria-labelledby="about-title">
+  <form method="dialog" class="dialog-close"><button class="icon-btn" aria-label="Close"><svg class="icon"><use href="#icon-x"/></svg></button></form>
+  <h2 id="about-title">Markdown Tools</h2>
+  <p>Paste rich text and get clean Markdown. Then, on the same screen, check its outline and links, edit tables and front matter,
+    tidy it, compare versions or turn it into HTML.</p>
+  <p>Everything runs in your browser: nothing you paste is uploaded, and the page makes no requests to other sites.
+    History and settings stay in this browser's storage.</p>
 
-  <!-- Tool container -->
-  <main class="tool-root" id="toolRoot" tabindex="-1">
-    <div class="tool-loading" id="toolLoading" aria-live="polite" aria-label="Loading tool">
-      <div class="spinner"></div>
-    </div>
-  </main>
+  <h3>Keyboard</h3>
+  <dl class="shortcuts">
+    <dt><kbd class="mod-key">Ctrl</kbd> <kbd>V</kbd></dt><dd>Paste and convert, anywhere on the page</dd>
+    <dt><kbd class="mod-key">Ctrl</kbd> <kbd>Enter</kbd></dt><dd>Copy the Markdown</dd>
+    <dt><kbd class="mod-key">Ctrl</kbd> <kbd>S</kbd></dt><dd>Download as a .md file</dd>
+    <dt><kbd class="mod-key">Ctrl</kbd> <kbd>Z</kbd></dt><dd>Undo, including Format, Clear and re-conversion</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Close the open panel</dd>
+  </dl>
 
-</div>
+  <h3>Browser extension</h3>
+  <p>Copy a selection, a table or a whole page as Markdown from the right-click menu, with the same converter.
+    It is not in the stores yet; load it yourself from the
+    <a href="https://github.com/ashok2ashok/markdown-tools/releases" target="_blank" rel="noopener noreferrer">latest release</a>,
+    or build it: in <code>extensions/</code> run <code>npm ci &amp;&amp; npm run build</code> (Node.js 22+).</p>
+  <details>
+    <summary>Chrome and Edge</summary>
+    <ol><li>Open <strong>chrome://extensions</strong> and turn on <em>Developer mode</em></li>
+      <li>Choose <em>Load unpacked</em> and select the extracted folder (or <code>extensions/dist/</code>)</li></ol>
+  </details>
+  <details>
+    <summary>Firefox</summary>
+    <ol><li>Open <strong>about:debugging</strong>, then <em>This Firefox</em></li>
+      <li>Choose <em>Load Temporary Add-on</em> and select <code>manifest.json</code></li></ol>
+  </details>
+  <details>
+    <summary>Safari</summary>
+    <ol><li>Run <code>xcrun safari-web-extension-converter &lt;folder&gt;/</code> (needs Xcode)</li>
+      <li>Open the generated project, run it on macOS, then enable it in <em>Safari → Settings → Extensions</em></li></ol>
+  </details>
 
-<!-- Toast container -->
+  <p class="dialog-foot">
+    <a href="https://github.com/ashok2ashok/markdown-tools" target="_blank" rel="noopener noreferrer"><svg class="icon"><use href="#icon-github"/></svg>Source on GitHub</a>
+    <span>MIT licensed. Based on clipboard2markdown.</span>
+  </p>
+</dialog>
+
 <div class="toast-container" id="toastContainer"></div>
 
 <noscript>

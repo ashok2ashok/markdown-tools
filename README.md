@@ -1,39 +1,39 @@
 # Markdown Tools
 
-> A browser-based Markdown suite - convert, edit, diff, lint, and inspect Markdown entirely client-side.
+> Paste rich text, get clean Markdown - and everything else you do to a Markdown document, on the same screen. Entirely client-side.
 
 **[Live app →](https://ashok2ashok.github.io/markdown-tools/)**
 
 ---
 
-## Tools
+## One screen
 
-| Tool | What it does |
-|------|--------------|
-| **Paste to Markdown** | Paste rich text (HTML) → clean Markdown with live preview. Handles Google Docs, Word, OneNote, web pages, tables, code. History, sharing via URL, preview zoom. |
-| **Editor** | Switch between markdown editors (Plain textarea, EasyMDE, Toast UI WYSIWYG) on the fly. State preserved across switches. |
-| **MD ↔ HTML** | Bidirectional converter. Markdown → rendered HTML + source, or HTML → Markdown. Draggable split panes. |
-| **Table Editor** | Visual spreadsheet-style table editor. Edit cells in grid, get pipe-table Markdown output instantly. |
-| **TOC Generator** | Extract headings from Markdown → nested table of contents. Configurable depth, links, numbering. Insert TOC back into source. |
-| **Formatter** | Normalize and lint Markdown. Fix heading spacing, collapse blank lines, trim trailing whitespace, ASCII punctuation. Code blocks are never touched. Shows diff of changes. |
-| **Diff Viewer** | Side-by-side and unified diff of two Markdown documents. Export as `.patch`. |
-| **Front Matter** | Parse and edit YAML front matter. Add/remove/type-convert fields. Nested YAML is kept verbatim. Preview serialized output. |
-| **Link Auditor** | Extract all inline, reference, image, and bare links from Markdown. Filter by type, copy URLs, export CSV. Blocks dangerous URL schemes. |
-| **Browser Extensions** | Copy any web selection, table, or page as Markdown via right-click context menu. |
+The app opens on nothing but the paste. Once there is a document you get the Markdown, its preview, and one strip of tools under them. A tool opens above the strip, on the same screen, working on the same text. The strip also says what the document holds (3 headings, 2 links, 1 table…).
 
-Every tool supports **Print / Save as PDF** via the browser print dialog (native, selectable text, perfect typography).
+| Where | What it does |
+|-------|--------------|
+| **Paste** (anywhere) | Rich text (HTML) → clean Markdown. Handles Google Docs, Word, OneNote, web pages, tables, code, chat assistants. Plain text and dropped `.html` / `.md` / `.txt` files too. |
+| **Markdown** pane | The editor. One control sets the Markdown flavor, ASCII punctuation and the editor itself: plain text, EasyMDE (toolbar) or Toast UI (WYSIWYG). |
+| **Preview** pane | Live, sanitized rendering; text size; either pane can be expanded. |
+| **Outline** | Headings to jump by, and the table of contents they make - insert it or keep it up to date. |
+| **Links** | Every link and image: jump to it, copy addresses, export CSV or Markdown. Unsafe schemes are not opened. |
+| **Table** | Edit any table of the document as a grid (rows, columns, alignment), or build a new one. |
+| **Front matter** | The YAML block as fields: add, type, remove. Nested YAML is kept verbatim. |
+| **Format** | Tidy the Markdown (the changes are shown first) and style hints that jump to their line. Code blocks are never touched. |
+| **Compare** | What changed against the paste as converted, an earlier paste, or any text. Side by side or inline; copy or download the patch. |
+| **HTML** | The document as HTML, the HTML that was pasted, and HTML source back to Markdown. |
+| Top bar | Copy, download, share via link, print / save as PDF, history, clear. |
+| ⓘ | Shortcuts and the browser extension (copy a selection, table or page as Markdown from the right-click menu). |
 
 ---
 
 ## Usage
 
-### Paste to Markdown
-
 1. Copy formatted text from anywhere (`Ctrl+C` / `⌘C`)
-2. Paste into the app (`Ctrl+V` / `⌘V`) - or click **Paste from clipboard**, or drop an `.html`, `.md` or `.txt` file
-3. Markdown appears in the editor - copy, download, share via URL, or print to PDF
+2. Paste into the app (`Ctrl+V` / `⌘V`) - or click **Paste from clipboard**, or drop a file
+3. Copy the Markdown, download it, share it as a link, or print it to PDF
 
-Pasting again replaces the document. Pasting rich text *inside* the editor converts it and inserts it at the cursor (plain text pastes as it is). Switch Markdown flavors or **ASCII punctuation** to convert the same paste again.
+Pasting again replaces the document. Pasting rich text *inside* the editor converts it and inserts it at the cursor (plain text pastes as it is). Change the flavor or **ASCII punctuation** to convert the same paste again.
 
 What the converter takes care of:
 
@@ -47,23 +47,15 @@ What the converter takes care of:
 - **Typographic punctuation** (curly quotes, dashes, …) and no-break spaces are kept as pasted; **ASCII punctuation** writes them the way Pandoc's `smart` extension expects
 - **Links and images**: `javascript:` and `data:` links are dropped, local `file:` image paths are not leaked, tracking pixels are removed
 
-**Keyboard shortcuts** (inside Paste tool): `Ctrl/⌘+Enter` copy, `Ctrl/⌘+S` download, `Ctrl+H` toggle history (Windows/Linux), `Esc` close history. Clear, Prettify and re-conversion can be undone.
+**Keyboard:** `Ctrl/⌘+Enter` copy, `Ctrl/⌘+S` download, `Ctrl+H` history (Windows/Linux), `Esc` closes the open panel. Format, Clear, table and front matter changes and re-conversion can all be undone.
 
 **Phones and tablets:** tap and hold the paste area and choose **Paste**, or tap **Paste from clipboard**.
 
-### Editor
+Addresses of the former separate tool pages (`#toc`, `#links`, `#tables`, `#frontmatter`, `#format`, `#diff`, `#convert`, `#editor`) still work: they open the matching tool on this screen.
 
-Pick one of three editors from the top bar. Choice persisted across sessions:
+### Browser extension
 
-- **Plain (textarea)** - 0 KB, monospace, no styling
-- **EasyMDE** - ~320 KB, MD source with toolbar and preview toggle
-- **Toast UI (WYSIWYG)** - ~570 KB, true WYSIWYG/MD split with mode toggle
-
-Markdown state shared with all other tools via local storage.
-
-### Browser Extensions
-
-Install the extension (Chrome/Edge/Firefox) to copy web content as Markdown without leaving the page:
+Copy web content as Markdown without leaving the page:
 
 - **Right-click selected text** → Copy as Markdown
 - **Right-click inside a table** → Copy table as Markdown
@@ -83,13 +75,14 @@ Download the latest extension zip from the [Releases page](https://github.com/as
 ## Features
 
 - **5 Markdown flavors** - GitHub (GFM), CommonMark, Pandoc, R Markdown, MultiMarkdown
+- **One screen** - every tool works on the document in front of you; nothing is a separate page
 - **Switchable editors** - plain textarea, EasyMDE, Toast UI WYSIWYG (lazy-loaded)
 - **Print to PDF** - native browser print, selectable text, smart page breaks
-- **Draggable split panes** - resize with mouse, touch or keyboard; sizes persisted per tool
+- **Resizable** - drag the editor/preview divider or the tool panel, with mouse, touch or keyboard; expand either pane
 - **Live preview** - rendered with [marked](https://github.com/markedjs/marked) + [github-markdown-css](https://github.com/sindresorhus/github-markdown-css), following the app's light/dark theme
 - **Paste history** - last 50 pastes stored locally (can be switched off), browse and restore
 - **Share via URL** - compressed markdown embedded in the URL hash; it never reaches a server
-- **Dark mode** - follows system preference, toggle in sidebar
+- **Dark mode** - follows system preference, toggle in the top bar
 - **Keyboard navigation** - skip-to-content link, focusable split handles with arrow-key resize, ARIA roles
 - **No server** - runs entirely in the browser, no data leaves your machine
 
@@ -116,7 +109,6 @@ Download the latest extension zip from the [Releases page](https://github.com/as
 | [EasyMDE](https://github.com/Ionaru/easy-markdown-editor) | 2.21.0 | MD editor (optional, lazy-loaded) |
 | [Toast UI Editor](https://github.com/nhn/tui.editor) | 3.2.3 | WYSIWYG editor (optional, lazy-loaded; bundled locally with DOMPurify 3.5.2). Deprecated upstream - a candidate for replacement |
 | [Font Awesome](https://fontawesome.com) | 4.7.0 | EasyMDE toolbar icons |
-| [Bootstrap](https://getbootstrap.com) | 5.3.9 | Reboot + utility classes only |
 | [esbuild](https://esbuild.github.io) | 0.28.2 | Bundles Toast UI and the browser extension |
 | [sharp](https://sharp.pixelplumbing.com) | 0.35.6 | Generate extension PNG icons from SVG |
 
@@ -153,7 +145,9 @@ npm run dev            # watch mode
 - `shared/markdown.js` - Markdown → sanitized preview, used by every tool and by printing
 - `shared/utils.js` - pure helpers (prettify, diff, slugs, links, YAML front matter, share links, pipe tables)
 - `shared/store.js` - settings and history in `localStorage`
-- `tools/*` - one module per tool, lazy-loaded by `app.js`
+- `workspace/index.js` - the one screen: paste, editor, preview, tool strip
+- `workspace/panels/*` - one module per tool panel, loaded when its tab is first opened
+- `workspace/editors/*` - EasyMDE and Toast UI in the textarea's place
 - `scripts/vendor.mjs` - builds `vendor/`
 - `tests/` - `node --test`; `tests/html-to-md.test.mjs` specifies the converter
 

@@ -6,6 +6,7 @@ import {
   extractLinks, parseFrontMatter, serializeFrontMatter, isRawYaml, wordCount, diffLines,
   sanitizeUrl, urlScheme, escapeHtml, compressToURL, decompressFromURL,
   rowsToMarkdown, parsePipeTable, transformOutsideCode, csvCell, decodeText,
+  findPipeTables, formatMarkdown, lintMarkdown, buildToc, offsetOfLine, frontMatterLength,
 } from '../shared/utils.js';
 
 // ── Punctuation ──
@@ -90,6 +91,8 @@ test('extractLinks separates inline / reference / image', () => {
   const md = '[a](u1) ![b](u2)\n[c][r1]\n\n[r1]: u3';
   const links = extractLinks(md);
   assert.deepEqual(links.map(l => [l.type, l.url]), [['inline', 'u1'], ['image', 'u2'], ['reference', 'u3']]);
+  // Each link knows where its source sits, so the editor can select it.
+  for (const l of links) assert.equal(md.slice(l.offset, l.offset + l.raw.length), l.raw);
 });
 
 test('extractLinks handles titles, parentheses, angle brackets and nested images', () => {
@@ -318,4 +321,54 @@ test('diffLines stays bounded on large, unrelated inputs', () => {
   const result = diffLines(a, b);
   assert.deepEqual(applyOps(result), { a, b });
   assert.ok(Date.now() - started < 10_000);
+});
+
+// ── What the one-screen workspace reads from a document ──
+
+test('headings know their line, with front matter and setext headings', () => {
+  const md = '---\ntitle: x\n---\n# One\n\ntext\n\nTwo\n---\n\n```\n# no\n```\n### Three';
+  const lines = md.split('\n');
+  const headings = extractHeadings(md);
+  assert.deepEqual(headings.map(h => h.text), ['One', 'Two', 'Three']);
+  assert.deepEqual(headings.map(h => lines[h.line]), ['# One', 'Two', '### Three']);
+  assert.equal(md.slice(offsetOfLine(md, headings[2].line)), '### Three');
+  assert.equal(offsetOfLine(md, 0), 0);
+  assert.equal(offsetOfLine('a\nb', 9), 3);
+});
+
+test('buildToc nests by level, escapes brackets, numbers per level', () => {
+  const headings = extractHeadings('# A [x]\n## B\n## C\n### D\n# E');
+  assert.equal(buildToc(headings), '- [A \\[x\\]](#a-x)\n  - [B](#b)\n  - [C](#c)\n    - [D](#d)\n- [E](#e)');
+  assert.equal(buildToc(headings, { minDepth: 2, links: false, numbered: true, indent: '\t' }), '1. B\n2. C\n\t1. D');
+  assert.equal(buildToc([]), '');
+});
+
+test('findPipeTables locates tables by offset and skips code and lone pipes', () => {
+  const md = 'intro a | b\n\n| A | B |\n|---|:-:|\n| 1 | 2 |\n\n```\n| X |\n|---|\n```\n\nh1 | h2\n--- | ---\nc | d\ntail';
+  const tables = findPipeTables(md);
+  assert.deepEqual(tables.map(t => t.text), ['| A | B |\n|---|:-:|\n| 1 | 2 |', 'h1 | h2\n--- | ---\nc | d']);
+  for (const t of tables) assert.equal(md.slice(t.start, t.end), t.text);
+  assert.deepEqual(findPipeTables('no | table\nhere'), []);
+});
+
+test('frontMatterLength', () => {
+  assert.equal(frontMatterLength('---\na: 1\n---\nbody'), 13);
+  assert.equal(frontMatterLength('body\n---\na: 1\n---'), 0);
+});
+
+test('formatMarkdown applies only the chosen clean-ups and never touches code', () => {
+  const md = '# T\ntext   \n\n\n\n* item  \nnext “q”\n```\n* raw   \n\n\n\n```';
+  assert.equal(formatMarkdown(md), '# T\n\ntext\n\n* item  \nnext “q”\n```\n* raw   \n\n\n\n```\n');
+  assert.equal(
+    formatMarkdown(md, { normalize: false, blanks: false, trailing: false, finalNewline: false, listMarkers: true, ascii: true }),
+    '# T\ntext   \n\n\n\n- item  \nnext "q"\n```\n* raw   \n\n\n\n```',
+  );
+  assert.equal(formatMarkdown(''), '');
+});
+
+test('lintMarkdown reports style hints outside code', () => {
+  const md = '# A\n#B\n# A\nsee https://e.com \n[ok](https://e.com) <https://e.com>\n```\n#C https://x.y  \n```\nbreak  \nnext';
+  assert.deepEqual(lintMarkdown(md).map(h => [h.line, h.msg.split(/[:\s-]/)[0]]), [
+    [2, 'Heading'], [3, 'Duplicate'], [4, 'Bare'], [4, 'Trailing'],
+  ]);
 });

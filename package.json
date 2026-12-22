@@ -8,7 +8,7 @@
     "vendor:check": "node scripts/vendor.mjs --check",
     "serve": "python3 -m http.server 8080"
   },
-  "description": "Browser-based Markdown suite: convert, edit, diff, lint, paste-to-markdown, table editor, TOC generator, link auditor, front matter editor. Multiple WYSIWYG/MD editors swappable. 100% client-side.",
+  "description": "Paste rich text, get clean Markdown - then outline, links, tables, front matter, formatting, diff and HTML on the same screen. 100% client-side.",
   "keywords": [
     "markdown",
     "markdown-editor",
@@ -44,13 +44,12 @@
     "background.svg",
     "background-dark.svg",
     "shared",
-    "tools",
+    "workspace",
     "vendor"
   ],
   "main": "app.js",
   "devDependencies": {
     "@toast-ui/editor": "3.2.3",
-    "bootstrap": "5.3.9",
     "dompurify": "3.5.2",
     "easymde": "2.21.0",
     "esbuild": "0.28.2",
